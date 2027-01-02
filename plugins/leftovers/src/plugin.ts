@@ -289,9 +289,7 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
           return yield* kernel.invoke(leftoversScan, { kind, ...criteria }).pipe(
-            Effect.map(
-              (scan): KindBucket => ({ kind, state: 'ok', count: scan.items.length, message: null, items: scan.items, notDue: scan.notDue }),
-            ),
+            Effect.map((scan): KindBucket => ({ kind, state: 'ok', count: scan.items.length, message: null, items: scan.items, notDue: scan.notDue })),
             Effect.catchTag('ResolutionError', (error): Effect.Effect<KindBucket> =>
               Effect.succeed({
                 kind,

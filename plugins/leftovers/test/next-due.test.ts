@@ -78,9 +78,7 @@ describe('why a clean-up removed nothing', () => {
       }
       yield* fs.makeDirectory(`${home}/leftovers`, { recursive: true })
       yield* fs.writeFileString(`${home}/leftovers/owners.json`, `${JSON.stringify([record], null, 2)}\n`)
-      const kernel = yield* makeKernel([runtimeFixture, threadsFixture, leftoversPlugin({ kinds: ['owned'], home })]).pipe(
-        Effect.provide(NodeServices.layer),
-      )
+      const kernel = yield* makeKernel([runtimeFixture, threadsFixture, leftoversPlugin({ kinds: ['owned'], home })]).pipe(Effect.provide(NodeServices.layer))
 
       const kept = yield* kernel.invoke(leftoversScan, { kind: 'owned', olderThanDays: 7, project: null })
       assert.deepStrictEqual(kept.items, [], 'the record is younger than its grace period, so it is not listed')
@@ -137,9 +135,7 @@ describe('why a clean-up removed nothing', () => {
         `${home}/leftovers/last-cleanup.json`,
         `${JSON.stringify({ finishedAt: now, listed: 7, removed: [], refused: [], notDue: 3, nextDueAt, freedBytes: 0, unmeasured: 0 }, null, 2)}\n`,
       )
-      const kernel = yield* makeKernel([runtimeFixture, leftoversPlugin({ kinds: [], home, autoReap: true })]).pipe(
-        Effect.provide(NodeServices.layer),
-      )
+      const kernel = yield* makeKernel([runtimeFixture, leftoversPlugin({ kinds: [], home, autoReap: true })]).pipe(Effect.provide(NodeServices.layer))
       const answer = yield* kernel.invoke(leftoversLastCleanup, {})
 
       assert.strictEqual(answer.last?.notDue, 3)

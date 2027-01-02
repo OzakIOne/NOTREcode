@@ -456,9 +456,7 @@ export const makePullRequestFetch = ({ fs, path, git: runner, ledgerFile }: Pull
       const now = yield* Clock.currentTimeMillis
       const entries = yield* editLedger(entries => entries)
       const only = criteria.thread ?? null
-      const inScope = entries.filter(
-        entry => criteria.project === null || entry.root === criteria.project || entry.root.startsWith(`${criteria.project}/`),
-      )
+      const inScope = entries.filter(entry => criteria.project === null || entry.root === criteria.project || entry.root.startsWith(`${criteria.project}/`))
       const due = inScope.filter(entry => (only === null ? isLeftover(entry, now, criteria.olderThanDays) : entry.owner?.thread === only))
       // A refs row read inside the grace period waits for it: an open pull request nobody stopped reading is not due yet.
       const waiting = only === null ? inScope.filter(entry => !isLeftover(entry, now, criteria.olderThanDays)) : []
@@ -496,7 +494,13 @@ export const makePullRequestFetch = ({ fs, path, git: runner, ledgerFile }: Pull
         { concurrency: 4 },
       )
 
-      return { items: rows, notDue: NotDueReports.from(waiting.map(entry => entry.fetchedAt), criteria.olderThanDays) }
+      return {
+        items: rows,
+        notDue: NotDueReports.from(
+          waiting.map(entry => entry.fetchedAt),
+          criteria.olderThanDays,
+        ),
+      }
     }).pipe(Effect.withSpan('leftovers scan pull-request refs'), Effect.mapError(leftoverFailure))
 
   /** Deletes the refs of the ids a fresh scan still lists, then drops their ledger rows; everything else is reported. */

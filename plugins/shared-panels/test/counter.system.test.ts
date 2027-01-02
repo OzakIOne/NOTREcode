@@ -57,7 +57,9 @@ const savedWith = (page: Page, step: string, copies: number, kind = 'counter') =
         wanted => {
           // Each panel of the kept copy names its kind once.
           const named = new RegExp(`"kind":"${wanted.kind}"`, 'gu')
-          return Object.entries(localStorage).some(([key, value]) => key.startsWith('notrecode.layout.drawn.') && (value.match(named) ?? []).length === wanted.copies)
+          return Object.entries(localStorage).some(
+            ([key, value]) => key.startsWith('notrecode.layout.drawn.') && (value.match(named) ?? []).length === wanted.copies,
+          )
         },
         { kind, copies },
         { timeout: 45_000 },
@@ -84,8 +86,7 @@ const boardSays = (page: Page, step: string, count: number) =>
     ),
   )
 
-const pressBoard = (page: Page, name: 'One seat less' | 'One seat more') =>
-  Effect.promise(() => board(page).getByRole('button', { name, exact: true }).click())
+const pressBoard = (page: Page, name: 'One seat less' | 'One seat more') => Effect.promise(() => board(page).getByRole('button', { name, exact: true }).click())
 
 /** Waits until the page shows exactly `copies` counters and each of them says `count`. */
 const shows = Effect.fn('counter shows')(function* (page: Page, step: string, copies: number, count: number) {

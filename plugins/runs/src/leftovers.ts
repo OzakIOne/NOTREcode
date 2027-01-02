@@ -43,7 +43,13 @@ const scan = (criteria: Criteria) =>
     // A run parked for less than the grace period may still resume: it is not due yet, and says from when it is.
     const waiting = only === null ? runs.filter(run => run.updatedAt > cutoff) : []
 
-    return { items, notDue: NotDueReports.from(waiting.map(run => run.updatedAt), criteria.olderThanDays) }
+    return {
+      items,
+      notDue: NotDueReports.from(
+        waiting.map(run => run.updatedAt),
+        criteria.olderThanDays,
+      ),
+    }
   }).pipe(Effect.withSpan('leftovers scan runs'), Effect.mapError(leftoverFailure))
 
 const reap = (input: { readonly ids: ReadonlyArray<string> } & Criteria) =>
