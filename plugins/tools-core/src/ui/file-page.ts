@@ -9,8 +9,9 @@ import { describeError, explainError } from '@notrecode/web-plugin/errors'
 import type { PageThemeHost } from '@notrecode/web-plugin/page-theme'
 import { PanelParts } from '@notrecode/web-plugin/panel'
 import { SandboxedPage } from '@notrecode/web-plugin/sandboxed-page'
+import { onServerMachine } from '@notrecode/web-plugin/viewer'
 import { Effect, Layer, Match, Schema } from 'effect'
-import { fsDownload, fsReadImage, fsReadText } from '../contracts.ts'
+import { fsDownload, fsReadImage, fsReadText, fsReveal } from '../contracts.ts'
 import { isHomeSecret, isSecretFile } from '../secret-files.ts'
 import { FilesBeside } from './files-beside.ts'
 
@@ -18,11 +19,16 @@ import { FilesBeside } from './files-beside.ts'
  * One file in a browser tab of its own. It is read as the Files panel reads it (`fs.readText`, `fs.readImage`), so only
  * from the thread's workspace and the folders its reads reach, on the real path. A page an agent wrote is untrusted: it is
  * drawn in the sandboxed frame (`SandboxedPage`), where its scripts run and reach neither the server, the network nor this page. The pictures and
- * styles in its own folder are read the same way and written into its text (`FilesBeside`).
+ * styles it names by path are read the same way and written into its text (`FilesBeside`); its text is drawn at once,
+ * its pictures when they are in. It is how a page opens from a phone or another machine, where `file://` reaches
+ * nothing; on the server's own machine, Open in browser also opens the file itself from disk (VS Code's Open in Default
+ * Browser, GitHub's Raw).
  */
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/')) || '/'
+/** The page's folder with its last `/`, what the addresses in it are joined to. */
+const pageFolder = (path: string) => path.slice(0, path.lastIndexOf('/') + 1)
 /** Whether a file holds a password or a key: by its name, or as part of a test home an agent ran in a scratch folder. */
 const isSecret = (path: string) => isSecretFile(path) || (path.includes('/.tmp/') && isHomeSecret(path.slice(path.lastIndexOf('/.tmp/') + 6).split('/')))
 const isPage = (path: string) => /\.html?$/iu.test(path)
@@ -38,8 +44,8 @@ const MissingFile = Schema.Struct({ kind: Schema.Literals(['picture', 'style', '
 
 export const Shown = UiSchema.TaggedEnum({
   Loading: {},
-  /** The page is read, and the files beside it are on their way. */
-  Gathering: { source: Schema.String },
+  /** The page is read and drawn as `draft`, its pictures still empty, while the files it names are on their way. */
+  Gathering: { source: Schema.String, draft: Schema.String },
   /** `missing` is each file the page asked for and did not get, and why. */
   Page: { source: Schema.String, missing: Schema.Array(MissingFile) },
   Text: { text: Schema.String },
@@ -58,6 +64,8 @@ export const FilePageMessage = UiSchema.TaggedEnum({
   Downloaded: { problem: Schema.String },
   PressedCopy: { text: Schema.String, part: Part },
   CopiedPath: { part: Part, copied: Schema.Boolean },
+  PressedOpen: {},
+  Opened: { problem: Schema.String },
 })
 
 /** What helps for each refusal of the reads, which the page draws as a button; any other failure says its own next step. */
@@ -102,7 +110,9 @@ export class ReadFile extends Command.Service<ReadFile>()('file-page/ReadFile', 
 
           if (!isPage(args.path)) return Shown.Text({ text })
 
-          return FilesBeside.named(text) ? Shown.Gathering({ source: text }) : Shown.Page({ source: text, missing: [] })
+          return FilesBeside.named(text)
+            ? Shown.Gathering({ source: text, draft: FilesBeside.draft(text, pageFolder(args.path)) })
+            : Shown.Page({ source: text, missing: [] })
         }).pipe(
           Effect.catch(error => Effect.succeed(refusal(error, args.path))),
           Effect.map(shown => FilePageMessage.Read({ shown })),
@@ -122,22 +132,26 @@ export class GatherFiles extends Command.Service<GatherFiles>()('file-page/Gathe
       const client = yield* KernelClient
 
       return ({ thread, path, source }) => {
-        const beside = (relative: string) => inputOf({ thread, path: path.slice(0, path.lastIndexOf('/') + 1) + relative })
+        const at = (file: string) => inputOf({ thread, path: file })
         const textOf = (relative: string) =>
-          client.invoke(fsReadText, beside(relative)).pipe(
+          client.invoke(fsReadText, at(relative)).pipe(
             Effect.map(file => file.text),
             Effect.mapError(error => refusal(error, relative).reason),
           )
-        return FilesBeside.gather(source, {
-          picture: relative =>
-            /\.svg$/iu.test(relative)
-              ? Effect.map(textOf(relative), text => `data:image/svg+xml,${encodeURIComponent(text)}`)
-              : client.invoke(fsReadImage, beside(relative)).pipe(
-                  Effect.map(image => `data:${image.mediaType};base64,${image.base64}`),
-                  Effect.mapError(error => refusal(error, relative).reason),
-                ),
-          style: relative => (/\.css$/iu.test(relative) ? textOf(relative) : Effect.fail('This is not a style file.')),
-        }).pipe(Effect.map(page => FilePageMessage.Read({ shown: Shown.Page({ source: page.source, missing: page.missing }) })))
+        return FilesBeside.gather(
+          source,
+          {
+            picture: relative =>
+              /\.svg$/iu.test(relative)
+                ? Effect.map(textOf(relative), text => `data:image/svg+xml,${encodeURIComponent(text)}`)
+                : client.invoke(fsReadImage, at(relative)).pipe(
+                    Effect.map(image => `data:${image.mediaType};base64,${image.base64}`),
+                    Effect.mapError(error => refusal(error, relative).reason),
+                  ),
+            style: relative => (/\.css$/iu.test(relative) ? textOf(relative) : Effect.fail('This is not a style file.')),
+          },
+          pageFolder(path),
+        ).pipe(Effect.map(page => FilePageMessage.Read({ shown: Shown.Page({ source: page.source, missing: page.missing }) })))
       }
     }),
   )
@@ -158,6 +172,21 @@ export class SaveFile extends Command.Service<SaveFile>()('file-page/SaveFile', 
   )
 }
 
+/** Opens the page itself from disk in the default browser of the server's machine, which is this one. */
+export class OpenInBrowser extends Command.Service<OpenInBrowser>()('file-page/OpenInBrowser', { args: target, success: FilePageMessage }) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return args =>
+        client.invoke(fsReveal, { ...inputOf(args), open: true }).pipe(
+          Effect.as(FilePageMessage.Opened({ problem: '' })),
+          Effect.catch(error => Effect.succeed(FilePageMessage.Opened({ problem: explainError(error).said }))),
+        )
+    }),
+  )
+}
+
 export class CopyPath extends Command.Service<CopyPath>()('file-page/CopyPath', { args: { text: Schema.String, part: Part }, success: FilePageMessage }) {
   static readonly layer = this.toLayer(
     Effect.succeed(({ text, part }: { readonly text: string; readonly part: typeof Part.Type }) =>
@@ -169,6 +198,21 @@ export class CopyPath extends Command.Service<CopyPath>()('file-page/CopyPath', 
 const styles = {
   // A page an agent wrote brings its own colours: it is drawn on the browser's plain light page, as when the file is opened.
   page: css.class({ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column' }),
+  bar: css.class({
+    flexShrink: 0,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 1,
+    paddingInline: 2,
+    paddingBlock: 0.5,
+    backgroundColor: 'bg',
+    color: 'fg-muted',
+    fontSize: 'sm',
+    borderBottomWidth: '1px',
+    borderBottomStyle: 'solid',
+    borderBottomColor: 'border',
+  }),
   missing: css.class({ flexShrink: 0, maxHeight: '50%', overflow: 'auto', paddingInline: 2, backgroundColor: 'bg', color: 'fg', fontSize: 'sm' }),
   missingLine: css.class({ minHeight: '44px', alignContent: 'center', cursor: 'pointer' }),
   missingList: css.class({ display: 'flex', flexDirection: 'column', gap: 1, margin: 0, padding: 0, paddingBottom: 2, listStyle: 'none' }),
@@ -197,13 +241,13 @@ const styles = {
 
 const FilePageDef = Html.component({
   name: 'FilePage',
-  props: Schema.Struct(target),
-  model: Schema.Struct({ ...target, shown: Shown, problem: Schema.String, copied: Schema.Literals(['', 'path', 'folder']) }),
+  props: Schema.Struct({ ...target, local: Schema.Boolean }),
+  model: Schema.Struct({ ...target, local: Schema.Boolean, shown: Shown, problem: Schema.String, copied: Schema.Literals(['', 'path', 'folder']) }),
   message: FilePageMessage,
 })
 
 export const FilePageNoDeps = FilePageDef.make({
-  init: $ => $.set({ ...$.props, shown: Shown.Loading(), problem: '', copied: '' }).run(ReadFile.make($.props)),
+  init: $ => $.set({ ...$.props, shown: Shown.Loading(), problem: '', copied: '' }).run(ReadFile.make({ thread: $.props.thread, path: $.props.path })),
   update: {
     Read: ($, { shown }) =>
       shown._tag === 'Gathering'
@@ -213,6 +257,8 @@ export const FilePageNoDeps = FilePageDef.make({
     PressedDownload: $ => $.evolve({ problem: '' }).run(SaveFile.make({ thread: $.model.thread, path: $.model.path })),
     Downloaded: ($, { problem }) => $.evolve({ problem }),
     PressedCopy: ($, { text, part }) => $.evolve({ problem: '', copied: '' }).run(CopyPath.make({ text, part })),
+    PressedOpen: $ => $.evolve({ problem: '' }).run(OpenInBrowser.make({ thread: $.model.thread, path: $.model.path })),
+    Opened: ($, { problem }) => $.evolve({ problem }),
     CopiedPath: ($, { part, copied }) =>
       $.evolve({ copied: copied ? part : '', problem: copied ? '' : `The browser did not allow the copy. Select the ${part} below.` }),
   },
@@ -224,11 +270,28 @@ export const FilePageNoDeps = FilePageDef.make({
         .class(buttonClasses.secondarySm)
         .on('click', FilePageMessage.PressedCopy({ text, part }))
         .children(model.copied === part ? 'Copied' : `Copy ${part}`)
+    const frame = (source: string) => SandboxedPage.fileFrame(h, { label: name, source }).attr('data-file-page', 'page').class(styles.frame)
+    // On the server's own machine the file itself opens from disk too, as fast as the browser opens any file.
+    const openBar = () =>
+      model.local &&
+      h.div
+        .class(styles.bar)
+        .attr('data-file-page', 'bar')
+        .children(
+          model.problem !== '' && h.span.attr('role', 'alert').children(model.problem),
+          h.button
+            .attr('type', 'button')
+            .attr('data-tip', 'Opens the file itself from disk, in the default browser of this computer')
+            .class(buttonClasses.secondarySm)
+            .on('click', FilePageMessage.PressedOpen())
+            .children('Open in browser'),
+        )
     return Match.valueTags(model.shown, {
       Loading: () => PanelParts.loading(h, { label: `Opening ${name}…`, rows: 4, marker: 'data-file-page-loading' }),
-      Gathering: () => PanelParts.loading(h, { label: `Opening ${name} with the files beside it…`, rows: 4, marker: 'data-file-page-gathering' }),
+      Gathering: ({ draft }) => h.div.class(styles.page).children(openBar(), frame(draft)),
       Page: ({ source, missing }) =>
         h.div.class(styles.page).children(
+          openBar(),
           missing.length > 0 &&
             h.details
               .class(styles.missing)
@@ -239,7 +302,7 @@ export const FilePageNoDeps = FilePageDef.make({
                   .class(styles.missingList)
                   .children(...missing.map(file => h.li.children(h.div.class(styles.missingPath).children(file.path), h.div.children(file.reason)))),
               ),
-          SandboxedPage.fileFrame(h, { label: name, source }).attr('data-file-page', 'page').class(styles.frame),
+          frame(source),
         ),
       Text: ({ text }) => h.div.class(styles.scroll).attr('data-file-page', 'text').children(h.pre.class(styles.text).children(text)),
       Picture: ({ src }) =>
@@ -274,7 +337,7 @@ export const FilePageNoDeps = FilePageDef.make({
   },
 })
 
-const FilePage = FilePageNoDeps.pipe(Component.provide([ReadFile.layer, GatherFiles.layer, SaveFile.layer, CopyPath.layer]))
+const FilePage = FilePageNoDeps.pipe(Component.provide([ReadFile.layer, GatherFiles.layer, SaveFile.layer, OpenInBrowser.layer, CopyPath.layer]))
 
 export const mountFilePage = (options: {
   readonly path: string
@@ -290,7 +353,9 @@ export const mountFilePage = (options: {
         }),
       ),
       Effect.flatMap(context =>
-        BrowserHost.mountEffect(FilePage, { path: options.path, thread: options.thread }, options.container).pipe(Effect.provide(context)),
+        BrowserHost.mountEffect(FilePage, { path: options.path, thread: options.thread, local: onServerMachine(location.hostname) }, options.container).pipe(
+          Effect.provide(context),
+        ),
       ),
       Effect.andThen(Effect.never),
     ),

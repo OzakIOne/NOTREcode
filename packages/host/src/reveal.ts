@@ -32,6 +32,16 @@ export class Reveal {
     return { command: '/usr/bin/xdg-open', args: [options.folder] }
   }
 
+  /**
+   * The file opened in the application the platform gives its type, as a double click in the file manager does: a page
+   * opens in the default browser from disk (`file://`). Callers restrict the types, since some files run when opened.
+   */
+  static readonly openCommand = (options: { readonly platform: string; readonly file: string }): RevealCommand => {
+    if (options.platform === 'darwin') return { command: '/usr/bin/open', args: [options.file] }
+    if (options.platform === 'win32') return { command: 'C:\\Windows\\explorer.exe', args: [options.file] }
+    return { command: '/usr/bin/xdg-open', args: [options.file] }
+  }
+
   /** Runs the command and waits for its exit; a missing program or a failed exit is a `FileManagerFailure`. */
   static readonly run = Effect.fn('file manager open')(function* (spawner: ChildProcessSpawner.ChildProcessSpawner['Service'], command: RevealCommand) {
     const refused = (detail: string) =>
