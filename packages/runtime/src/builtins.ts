@@ -181,12 +181,12 @@ export interface BuiltinPlugin {
 }
 
 /**
- * The edited copy of one built-in's source an installation selects: the draft folder an agent changes, the base the
+ * The edited copy of one built-in's source an installation selects: the copy an apply keeps, the base the
  * record names, and the module of that copy which loads its plugins. One copy per built-in: the record's first entry for
  * an id is the one that runs.
  */
 export interface BuiltinEdit {
-  /** The draft's own `files/` folder: the copy of the package folder that runs, which an agent edits. */
+  /** The folder of the copy that runs: what `plugins.edit.apply` keeps, named by the hash of the files it tested. */
   readonly directory: string
   /** The record that selects this copy (`plugin-overrides.json`, in the installation's home): the file to change to undo it. */
   readonly record: string
@@ -209,6 +209,21 @@ export interface BuiltinEdit {
 export interface BuiltinEditProblem {
   readonly reason: string
   readonly hint: string
+}
+
+/**
+ * What the installation's data says about a copy that is starting: the file its start marks, and how that start clears
+ * it. `builtin-overrides.ts` builds one from the record it selects, and `loadingFrom` writes the mark before the copy's
+ * first setup runs and clears it once every one of them succeeded — so the next boot knows a copy whose setup failed or
+ * never answered, and runs the built-in that ships instead.
+ */
+export interface BuiltinEditTrying {
+  /** The mark's file, in the installation's data. */
+  readonly file: string
+  /** Records that the copy is starting now: written before its first setup runs. */
+  readonly mark: Effect.Effect<void>
+  /** Forgets it: every setup of the copy succeeded, or the start was interrupted before one of them failed. */
+  readonly clear: Effect.Effect<void>
 }
 
 /** Whether changing a config field from `before` to `after` asks a person less, or confines a command less. */

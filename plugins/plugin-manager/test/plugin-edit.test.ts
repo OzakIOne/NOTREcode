@@ -5,8 +5,10 @@ import { withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { builtin } from '@notrecode/runtime'
+import { registerPluginApiModules } from '@notrecode/runtime/plugin-api-registry'
+import { PluginControl } from '@notrecode/runtime-contracts/services'
 import { makeNodeHttpServer } from '@notrecode/transport'
-import { Effect, Exit, FileSystem, Path, Ref, Schema } from 'effect'
+import { Effect, Exit, FileSystem, Option, Path, Ref, Schema } from 'effect'
 import * as Digest from 'effect/crypto/Digest'
 import { HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import {
@@ -16,6 +18,7 @@ import {
   pluginsEditStart,
   pluginsEditUndo,
   pluginsInstall,
+  pluginsList,
   pluginsRemove,
   pluginsSync,
   pluginsUpdate,
@@ -30,8 +33,12 @@ import { managerBuiltins, scratch, session } from './harness.ts'
  * through `plugins.edit.start`, `plugins.edit.apply` and `plugins.edit.undo`, and an update does not overwrite it. Real
  * implementations only: a kernel, a home on disk, the threads plugin that says whether a person asked, and the plugin
  * host loading what a draft becomes. Step 3 gives a built-in plugin the same draft, copied from its package folder on a
- * source checkout.
+ * source checkout, and puts its copy into the record the next boot reads.
  */
+
+// A built-in's copy imports the public API through the shims written beside it, so a copy loads in this process: the very
+// modules this runtime runs, not a second copy of the kernel.
+registerPluginApiModules(() => import('@notrecode/runtime/plugin-api-modules').then(modules => modules.pluginApiModules))
 
 // Each test boots a runtime (SQLite, the built-ins, the plugin host) and imports plugin modules from disk: seconds each.
 const boots = 30_000
@@ -331,7 +338,7 @@ describe.concurrent('changing an installed plugin', () => {
             assert.strictEqual(applied.from, installed.lock.integrity)
             assert.notStrictEqual(applied.to, applied.from)
             assert.strictEqual(applied.version, 1)
-            assert.isTrue(applied.generation.changed.includes('note'), 'the new generation changed this plugin')
+            assert.include(applied.generation?.changed ?? [], 'note', 'the new generation changed this plugin')
             assert.strictEqual(yield* readAnswer('note.read'), 'narrow', 'the served behaviour changed, with no restart')
             // The lock names the author's tree the change started from; the record keeps the person's words.
             const lock = yield* lockOf(dirs.home)
@@ -1147,6 +1154,125 @@ describe('drafting a built-in from the source its release was built from', () =>
   )
 })
 
+/** The installation's record of edited built-ins, as the boot reads it. */
+const OverridesRecord = Schema.Struct({
+  overrides: Schema.Array(Schema.Struct({ plugin: Schema.String, directory: Schema.String, base: Schema.String })),
+})
+
+/**
+ * The inspect panel turned on, the way a person turns one on: it is off by default, and a test that reads which copy
+ * serves needs it loaded. Written before the boot reads the installation's config.
+ */
+const enableInspect = (home: string, mode?: 'full-access') =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    yield* fs.makeDirectory(home, { recursive: true })
+    yield* fs.writeFileString(
+      path.join(home, 'config.json'),
+      JSON.stringify({
+        ...(mode === undefined ? {} : { approvals: { mode } }),
+        plugins: { builtin: { inspect: { enabled: true } } },
+      }),
+    )
+  })
+
+const overridesOf = (home: string) =>
+  Effect.flatMap(Effect.service(FileSystem.FileSystem), fs => fs.readFileString(`${home}/plugin-overrides.json`)).pipe(
+    Effect.map(text => Schema.decodeUnknownSync(Schema.fromJsonString(OverridesRecord))(text)),
+    Effect.option,
+  )
+
+/** What the boot says about the edited copies it selected: the reason a copy is not the one serving, and the ones serving. */
+const editsOf = Effect.flatMap(Effect.service(PluginControl), control => control.active)
+
+/** The plugin of the catalog named `id`, as `plugins.list` answers it. */
+const summaryOf = (id: string) =>
+  Effect.flatMap(Effect.service(Kernel), kernel => kernel.invoke(pluginsList, {})).pipe(Effect.map(rows => rows.find(row => row.id === id)))
+
+const copyTest = (id: string, answer: string) => `import { assert, describe, it } from '@effect/vitest'
+import { layer } from '@notrecode/kernel/kernel'
+import { Kernel } from '@notrecode/kernel/kernel-service'
+import { Effect } from 'effect'
+import plugin from '../src/copy.ts'
+
+describe('${id}', () => {
+  it('answers what the copy says', async () => {
+    const read = Effect.gen(function* () {
+      const kernel = yield* Kernel
+      return yield* kernel.invokeEncoded('${id}.read', {})
+    }).pipe(Effect.provide(layer([plugin])))
+    assert.strictEqual(await Effect.runPromise(read), ${JSON.stringify(answer)})
+  })
+})
+`
+
+/**
+ * A draft of a built-in as a test changes it: the copy's package names the built-in and the entry the boot imports, that
+ * entry declares `id` and loads a plugin that answers `answer` at `<id>.read`, and the copy's own `test/` holds the one
+ * test that says so. `manifest` is what the copy's package asks for beyond the built-in — the rights and the plugin
+ * dependencies a person is asked about. The package's own tests are replaced, because a draft folder runs its own.
+ */
+const writeBuiltinCopy = (options: {
+  readonly directory: string
+  readonly id: string
+  readonly answer: string
+  readonly manifest?: Readonly<Record<string, Schema.Json>>
+}) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    yield* fs.makeDirectory(path.join(options.directory, 'src'), { recursive: true })
+    yield* fs.writeFileString(
+      path.join(options.directory, 'package.json'),
+      JSON.stringify(
+        {
+          name: `@notrecode/${options.id}`,
+          version: '0.0.0',
+          private: true,
+          type: 'module',
+          exports: { './builtin': './src/builtin.ts' },
+          notrecode: { id: options.id, ...options.manifest },
+        },
+        null,
+        2,
+      ),
+    )
+    yield* fs.writeFileString(
+      path.join(options.directory, 'src', 'copy.ts'),
+      `import { contribute } from '@notrecode/kernel/contribution'
+import { defineOperation } from '@notrecode/kernel/operation'
+import { definePlugin } from '@notrecode/kernel/plugin'
+import { Effect, Schema } from 'effect'
+
+const read = defineOperation({ id: '${options.id}.read', kind: 'query', description: 'Answers what the copy says.', input: Schema.Struct({}), output: Schema.String })
+
+export default definePlugin({
+  id: '${options.id}',
+  version: '0.0.1',
+  operations: [read],
+  setup: Effect.succeed([contribute(read).impl({ name: 'copy', run: () => Effect.succeed(${JSON.stringify(options.answer)}) })]),
+})
+`,
+    )
+    yield* fs.writeFileString(
+      path.join(options.directory, 'src', 'builtin.ts'),
+      `import { Schema } from 'effect'
+import plugin from './copy.ts'
+
+export const editedBuiltin = {
+  id: '${options.id}',
+  description: 'The copy this installation runs.',
+  config: Schema.Struct({}),
+  load: async () => [plugin],
+}
+`,
+    )
+    yield* fs.remove(path.join(options.directory, 'test'), { recursive: true, force: true })
+    yield* fs.makeDirectory(path.join(options.directory, 'test'), { recursive: true })
+    yield* fs.writeFileString(path.join(options.directory, 'test', 'copy.test.ts'), copyTest(options.id, options.answer))
+  })
+
 describe.concurrent('changing a built-in plugin', () => {
   it.live(
     'start copies the package folder of a built-in on a source checkout into a draft, without its dependencies or a build',
@@ -1222,12 +1348,13 @@ describe.concurrent('changing a built-in plugin', () => {
   )
 
   it.live(
-    "apply refuses a built-in's draft with what to do, keeps the draft, and the version that runs stays",
+    'apply writes the record of edited built-ins, and the next boot runs the copy instead of the built-in',
     () =>
       Effect.gen(function* () {
         const dirs = yield* fixtures
         const path = yield* Path.Path
         const fs = yield* FileSystem.FileSystem
+        yield* enableInspect(dirs.home)
         yield* session({
           home: dirs.home,
           profile: { project: dirs.project },
@@ -1235,30 +1362,370 @@ describe.concurrent('changing a built-in plugin', () => {
             const kernel = yield* Kernel
             const request = yield* personThread('make the inspect panel narrower')
             const draft = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: dirs.draft })
-            // An agent's call is not even put to a person: the change cannot happen, so nobody is asked a yes for it.
-            const byAgent = yield* Effect.flip(
-              kernel.invoke(pluginsEditApply, { plugin: 'inspect', directory: dirs.draft, request, summary: 'made the inspect panel narrower' }),
-            ).pipe(asAgent)
-            assert.strictEqual(byAgent._tag, 'PluginOperationFailed', 'an agent is refused, never asked')
+            yield* writeBuiltinCopy({ directory: draft.directory, id: 'inspect', answer: 'narrower' })
+            const applied = yield* kernel.invoke(pluginsEditApply, {
+              plugin: 'inspect',
+              directory: dirs.draft,
+              request,
+              summary: 'made the inspect panel narrower',
+            })
+            assert.strictEqual(applied.plugin, 'inspect')
+            assert.strictEqual(applied.from, draft.base, 'the copy started from the files this installation carries')
+            assert.notStrictEqual(applied.to, draft.base, 'the copy is what the change holds')
+            assert.isUndefined(applied.version, 'a built-in numbers no changes: its record holds one copy')
+            assert.isUndefined(applied.generation, 'nothing reloads: a built-in cannot be swapped while it serves')
+            assert.strictEqual(
+              applied.next,
+              'inspect runs the copy from the next start: restart NOTREcode (`notre serve --restart`, or Restart server in Update NOTREcode).',
+              'the answer says a restart is needed, and how',
+            )
+            // The record names the one copy, with the base it started from: what the boot reads before it composes.
+            const record = yield* overridesOf(dirs.home)
+            assert.isTrue(record._tag === 'Some', 'the record was written')
+            if (record._tag !== 'Some') return
+            const kept = record.value.overrides[0]
+            assert.strictEqual(record.value.overrides.length, 1, 'one active copy per built-in')
+            assert.strictEqual(kept?.plugin, 'inspect')
+            assert.strictEqual(kept?.base, draft.base)
+            assert.isTrue(
+              String(kept?.directory).startsWith(path.join(dirs.home, 'plugin-builtins', 'inspect')),
+              'the copy lives in the installation’s own data',
+            )
+            assert.notStrictEqual(kept?.directory, draft.directory, 'the draft is not what the record names')
+            assert.strictEqual(
+              yield* fs.readFileString(path.join(String(kept?.directory), 'src', 'copy.ts')),
+              yield* fs.readFileString(path.join(draft.directory, 'src', 'copy.ts')),
+              'the copy holds the draft’s files as they were applied',
+            )
+            // Nothing reloaded in the process that wrote it: the copy is the next start's.
+            assert.strictEqual((yield* Effect.exit(kernel.invokeEncoded('inspect.read', {})))._tag, 'Failure', 'the copy does not run inside the call')
+            assert.isFalse(yield* fs.exists(path.join(dirs.home, 'plugins', 'inspect')), 'no installed copy of a built-in is written')
+          }),
+        })
+        // Its next boot: the catalog is composed with the copy, which serves in place of the built-in's package.
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            assert.strictEqual(yield* readAnswer('inspect.read'), 'narrower', 'the boot composed its catalog with the copy')
+            const listed = yield* summaryOf('inspect')
+            assert.isDefined(listed)
+            if (listed === undefined) return
+            assert.strictEqual(listed.kind, 'builtin', 'an edited built-in is still a built-in')
+            assert.strictEqual(listed.status, 'enabled', 'the copy serves')
+            assert.deepStrictEqual(listed.diagnostics, [], 'nothing is wrong with this copy')
+            const active = yield* editsOf
+            assert.isUndefined(active.edits.inspect, 'the copy serves, so no reason is reported for it')
+            assert.deepStrictEqual(active.members.inspect, ['inspect'], 'one copy of the built-in serves')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    draftTests,
+  )
+
+  it.live(
+    'undo drops the entry, and the next boot runs the built-in again',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        yield* enableInspect(dirs.home)
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const request = yield* personThread('make the inspect panel narrower')
+            const draft = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: dirs.draft })
+            yield* writeBuiltinCopy({ directory: draft.directory, id: 'inspect', answer: 'narrower' })
+            const applied = yield* kernel.invoke(pluginsEditApply, { plugin: 'inspect', directory: dirs.draft, request, summary: 'made the inspect panel narrower' })
+            // A built-in keeps no numbered changes: its record holds one copy, so only a number is refused.
+            const numbered = yield* Effect.flip(kernel.invoke(pluginsEditUndo, { plugin: 'inspect', to: 1 }))
+            assert.strictEqual(numbered._tag, 'PluginOperationFailed')
+            if (numbered._tag === 'PluginOperationFailed') assert.include(numbered.message, 'keeps no numbered changes')
+            const undone = yield* kernel.invoke(pluginsEditUndo, { plugin: 'inspect' })
+            assert.strictEqual(undone.plugin, 'inspect')
+            assert.strictEqual(undone.from, applied.to, 'the copy that ran is what the undo moved away from')
+            assert.notStrictEqual(undone.to, applied.to, "the built-in's own files are what runs again")
+            assert.isUndefined(undone.version, 'an undo of a built-in numbers nothing')
+            assert.isUndefined(undone.generation, 'nothing reloads')
+            assert.include(String(undone.next), 'notre serve --restart', 'the answer names the restart that runs the built-in again')
+            const record = yield* overridesOf(dirs.home)
+            assert.isTrue(record._tag === 'Some')
+            if (record._tag === 'Some') assert.deepStrictEqual(record.value.overrides, [], 'the record names no copy of it any more')
+            // Nothing to undo twice: the built-in is what this installation ships.
+            const again = yield* Effect.flip(kernel.invoke(pluginsEditUndo, { plugin: 'inspect' }))
+            assert.strictEqual(again._tag, 'PluginOperationFailed')
+            if (again._tag === 'PluginOperationFailed') assert.include(again.message, 'runs the version notrecode ships')
+          }),
+        })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            assert.strictEqual((yield* Effect.exit(kernel.invokeEncoded('inspect.read', {})))._tag, 'Failure', 'the built-in runs again')
+            const listed = yield* summaryOf('inspect')
+            assert.isDefined(listed)
+            if (listed === undefined) return
+            assert.strictEqual(listed.status, 'enabled')
+            assert.deepStrictEqual(listed.diagnostics, [])
+            const active = yield* editsOf
+            assert.deepStrictEqual(active.edits, {}, 'no copy is reported as skipped')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    draftTests,
+  )
+
+  it.live(
+    "an agent's apply of a built-in's change asks like an installed plugin's",
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        yield* enableInspect(dirs.home)
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const request = yield* personThread('make the inspect panel narrower')
+            const draft = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: dirs.draft })
+            yield* writeBuiltinCopy({ directory: draft.directory, id: 'inspect', answer: 'narrower' })
+            // Nothing added, and the agent's call is put to the person all the same: the same order the installed branch
+            // takes, and the words they wrote are what the card carries.
+            const asked = yield* kernel
+              .invoke(pluginsEditApply, { plugin: 'inspect', directory: dirs.draft, request, summary: 'made the inspect panel narrower' })
+              .pipe(asAgent, Effect.flip)
+            if (asked._tag !== 'ApprovalRequired') return yield* Effect.die(new Error(`expected a person's answer, got ${asked._tag}`))
+            assert.strictEqual(asked.operationId, 'plugins.edit.apply')
+            assert.include(asked.reason, 'inspect')
+            assert.include(asked.reason, '“make the inspect panel narrower”', "the card quotes the person's words")
+            // A right the copy adds is named on the same card, beside those words.
+            yield* writeBuiltinCopy({ directory: draft.directory, id: 'inspect', answer: 'wide', manifest: { capabilities: { access: { net: true } } } })
+            const added = yield* kernel
+              .invoke(pluginsEditApply, { plugin: 'inspect', directory: dirs.draft, request, summary: 'let the panel read the network' })
+              .pipe(asAgent, Effect.flip)
+            if (added._tag !== 'ApprovalRequired') return yield* Effect.die(new Error(`expected a person's answer, got ${added._tag}`))
+            assert.include(added.reason, 'net', 'the card names the right the copy adds')
+            assert.isTrue((yield* overridesOf(dirs.home))._tag === 'None', 'an ask records nothing')
+            // Their own call runs: the yes is theirs to give, and the copy keeps the built-in's own rights.
+            yield* kernel.invoke(pluginsEditApply, { plugin: 'inspect', directory: dirs.draft, request, summary: 'let the panel read the network' })
+            const recorded = yield* overridesOf(dirs.home)
+            assert.isTrue(recorded._tag === 'Some')
+            if (recorded._tag === 'Some') assert.strictEqual(recorded.value.overrides[0]?.plugin, 'inspect')
+            // A built-in keeps its own rights, so a grant is refused whoever names it, never quietly ignored.
+            const byPerson = yield* Effect.flip(
+              kernel.invoke(pluginsEditApply, { plugin: 'inspect', directory: dirs.draft, request, summary: 'granted net', grant: ['net'] }),
+            )
+            assert.strictEqual(byPerson._tag, 'PluginOperationFailed')
+            if (byPerson._tag === 'PluginOperationFailed') assert.include(byPerson.message, 'a grant adds nothing')
+            const grantByAgent = yield* kernel
+              .invoke(pluginsEditApply, { plugin: 'inspect', directory: dirs.draft, request, summary: 'granted net', grant: ['net'] })
+              .pipe(asAgent, Effect.flip)
+            assert.strictEqual(grantByAgent._tag, 'PluginOperationFailed')
+            if (grantByAgent._tag === 'PluginOperationFailed') assert.include(grantByAgent.message, 'a built-in', 'the same refusal reaches an agent')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    draftTests,
+  )
+
+  it.live(
+    "an agent's apply of a built-in's change runs in full access without asking",
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const path = yield* Path.Path
+        // The installation's own mode, read before the boot: full access is what a person set, and it asks them nothing.
+        yield* enableInspect(dirs.home, 'full-access')
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const request = yield* personThread('make the inspect panel narrower')
+            const draft = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: dirs.draft })
+            yield* writeBuiltinCopy({ directory: draft.directory, id: 'inspect', answer: 'narrower' })
+            const applied = yield* kernel
+              .invoke(pluginsEditApply, { plugin: 'inspect', directory: dirs.draft, request, summary: 'made the inspect panel narrower' })
+              .pipe(asAgent)
+            assert.strictEqual(applied.plugin, 'inspect')
+            assert.isUndefined(applied.generation, 'nothing reloads')
+            const record = yield* overridesOf(dirs.home)
+            assert.isTrue(record._tag === 'Some', 'the copy was recorded')
+            if (record._tag !== 'Some') return
+            assert.strictEqual(record.value.overrides.length, 1, 'one active copy per built-in')
+            assert.isTrue(
+              String(record.value.overrides[0]?.directory).startsWith(path.join(dirs.home, 'plugin-builtins', 'inspect')),
+              'the copy the apply kept is the one it recorded',
+            )
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    draftTests,
+  )
+
+  it.live(
+    "a no leaves the record of a built-in's change as it was",
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        yield* enableInspect(dirs.home)
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const request = yield* personThread('make the inspect panel narrower')
+            const draft = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: dirs.draft })
+            yield* writeBuiltinCopy({ directory: draft.directory, id: 'inspect', answer: 'narrower' })
+            yield* kernel.invoke(pluginsEditApply, { plugin: 'inspect', directory: dirs.draft, request, summary: 'made the inspect panel narrower' })
+            const before = yield* overridesOf(dirs.home)
+            assert.isTrue(before._tag === 'Some', 'the first change was recorded')
+            // A second change, asked for by an agent: it is put to the person, who does not say yes.
+            yield* writeBuiltinCopy({ directory: draft.directory, id: 'inspect', answer: 'wider' })
+            const asked = yield* kernel
+              .invoke(pluginsEditApply, { plugin: 'inspect', directory: dirs.draft, request, summary: 'made the panel wider' })
+              .pipe(asAgent, Effect.flip)
+            assert.strictEqual(asked._tag, 'ApprovalRequired')
+            assert.deepStrictEqual(yield* overridesOf(dirs.home), before, 'the record is exactly what it was')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    draftTests,
+  )
+
+  it.live(
+    'the copy a start runs is the one that was applied',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        yield* enableInspect(dirs.home)
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const request = yield* personThread('make the inspect panel narrower')
+            const draft = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: dirs.draft })
+            yield* writeBuiltinCopy({ directory: draft.directory, id: 'inspect', answer: 'narrower' })
+            yield* kernel.invoke(pluginsEditApply, { plugin: 'inspect', directory: dirs.draft, request, summary: 'made the inspect panel narrower' })
+            // What a person writes in the draft afterwards is theirs, and is not what this installation runs.
+            yield* writeBuiltinCopy({ directory: draft.directory, id: 'inspect', answer: 'wider' })
+            // And a draft started again on another base re-copies the files, which the record does not follow either.
+            yield* fs.writeFileString(
+              path.join(dirs.draft, 'draft.json'),
+              JSON.stringify({ plugin: 'inspect', base: `sha256-${'e'.repeat(64)}`, createdAt: 0 }),
+            )
+            const again = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: dirs.draft })
+            assert.isDefined(again.kept, 'the draft’s files moved beside it, so nothing was lost')
+            const recopied = yield* fs.readFileString(path.join(again.directory, 'src', 'copy.ts')).pipe(Effect.option)
+            assert.isTrue(Option.isNone(recopied), 'the files are the checkout’s own again')
+          }),
+        })
+        // The start after them: the copy the apply kept is the one that serves.
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            assert.strictEqual(yield* readAnswer('inspect.read'), 'narrower', 'the copy that was applied is what runs')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    draftTests,
+  )
+
+  it.live(
+    'a draft that changes during an apply records nothing',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const kept = path.join(dirs.home, 'plugin-builtins', 'inspect')
+        yield* enableInspect(dirs.home)
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const request = yield* personThread('make the inspect panel narrower')
+            const draft = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: dirs.draft })
+            yield* writeBuiltinCopy({ directory: draft.directory, id: 'inspect', answer: 'narrower' })
+            assert.isTrue((yield* overridesOf(dirs.home))._tag === 'None', 'nothing is recorded before an apply')
+            // The draft changes inside the copy the apply keeps, after it hashed that draft: what the copy holds is then
+            // not the tree that passed the checks, so nothing may be recorded. This draft only: the tests beside this one
+            // copy their own drafts in the same worker.
+            const copying = Store.copyTree
+            Object.assign(Store, {
+              copyTree: (options: Parameters<typeof copying>[0]) =>
+                options.from === draft.directory
+                  ? Effect.andThen(fs.writeFileString(path.join(draft.directory, 'src', 'copy.ts'), 'export default null\n'), copying(options))
+                  : copying(options),
+            })
+            try {
+              const refused = yield* Effect.flip(
+                kernel.invoke(pluginsEditApply, { plugin: 'inspect', directory: dirs.draft, request, summary: 'made the inspect panel narrower' }),
+              )
+              assert.strictEqual(refused._tag, 'PluginOperationFailed')
+              if (refused._tag === 'PluginOperationFailed') assert.include(refused.message, 'changed while they were being copied')
+            } finally {
+              Object.assign(Store, { copyTree: copying })
+            }
+            assert.isTrue((yield* overridesOf(dirs.home))._tag === 'None', 'the record names no copy')
+            assert.isTrue(yield* fs.exists(kept), 'the folder an apply keeps was made')
+            assert.deepStrictEqual(yield* fs.readDirectory(path.join(kept, 'content')), [], 'and holds no half-written copy')
+            assert.strictEqual(
+              yield* fs.readFileString(path.join(draft.directory, 'src', 'copy.ts')),
+              'export default null\n',
+              'the draft is exactly as the person left it',
+            )
+          }),
+        })
+        // The start after it: the built-in this release ships runs, because nothing was recorded.
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            assert.strictEqual((yield* Effect.exit(kernel.invokeEncoded('inspect.read', {})))._tag, 'Failure', 'the shipped built-in serves')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    draftTests,
+  )
+
+  it.live(
+    "a built-in's draft that fails its own tests is refused, and the files that run stay",
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const request = yield* personThread('make the inspect panel narrower')
+            const draft = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: dirs.draft })
+            // The copy answers `narrower`, and the test it ships still expects the answer it had before.
+            yield* writeBuiltinCopy({ directory: draft.directory, id: 'inspect', answer: 'narrower' })
+            const path = yield* Path.Path
+            const fs = yield* FileSystem.FileSystem
+            yield* fs.writeFileString(path.join(draft.directory, 'test', 'copy.test.ts'), copyTest('inspect', 'a stale answer'))
             const refused = yield* Effect.flip(
               kernel.invoke(pluginsEditApply, { plugin: 'inspect', directory: dirs.draft, request, summary: 'made the inspect panel narrower' }),
             )
             assert.strictEqual(refused._tag, 'PluginOperationFailed')
             if (refused._tag !== 'PluginOperationFailed') return
-            assert.include(refused.message, 'built-in')
-            assert.include(String(refused.hint), 'draft is kept', 'the hint says the draft is not thrown away')
-            assert.isTrue(yield* fs.exists(path.join(draft.directory, 'package.json')), 'the draft is kept')
-            assert.isTrue(yield* fs.exists(path.join(draft.directory, 'src', 'plugin.ts')), 'with the files it holds')
-            // Nothing went live: no copy of a built-in is under the home, and the version that runs is what the draft
-            // started from, unchanged.
-            assert.isFalse(yield* fs.exists(path.join(dirs.home, 'plugins', 'inspect')), 'the version that runs is untouched')
-            const again = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: dirs.draft })
-            assert.strictEqual(again.base, draft.base, 'the files that run are what the draft started from')
-            assert.isUndefined(again.kept)
+            assert.include(refused.message, 'fails its own tests')
+            assert.include(String(refused.hint), 'answers what the copy says', 'the refusal names the test that failed')
+            assert.isTrue((yield* overridesOf(dirs.home))._tag === 'None', 'nothing was recorded, so nothing new runs')
           }),
         })
       }).pipe(Effect.provide(NodeServices.layer)),
-    boots,
+    draftTests,
   )
 })
 

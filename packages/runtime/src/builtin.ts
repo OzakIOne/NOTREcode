@@ -1,10 +1,11 @@
 import type { Plugin } from '@notrecode/kernel/plugin'
 import type { PersonOnlyStays } from '@notrecode/kernel/operation'
-import { Effect, Option, Schema, Struct, type Layer, type Types } from 'effect'
+import { Cause, Effect, Exit, Option, Schema, Struct, type Layer, type Types } from 'effect'
 import type {
   AsksWhile,
   BuiltinEdit,
   BuiltinEditProblem,
+  BuiltinEditTrying,
   BuiltinManifest,
   BuiltinPlugin,
   BuiltinProfile,
@@ -181,14 +182,48 @@ export const builtin = <A extends object, const Live extends keyof A & string = 
 }
 
 /**
+ * The copy's plugins with every setup watched: the installation's trying mark is written before the first one runs, and
+ * cleared once every one of them succeeded. One entry can return several plugins (`plugins/acp`), and the kernel sets them
+ * up side by side, so the count is what decides: a setup that fails leaves the mark whatever a later one does, and a start
+ * that is interrupted before any failure clears it — nothing of that copy answered wrongly, so the next boot tries again.
+ */
+const watchSetups = (plugins: ReadonlyArray<Plugin<RuntimeServices>>, tried: BuiltinEditTrying) => {
+  if (plugins.length === 0) return tried.clear.pipe(Effect.as(plugins))
+  const state = { done: 0, failed: false }
+  const watched = plugins.map(plugin => ({
+    ...plugin,
+    setup: plugin.setup.pipe(
+      Effect.onExit(exit =>
+        Exit.isSuccess(exit)
+          ? Effect.suspend(() => {
+              state.done += 1
+
+              return state.done === plugins.length && !state.failed ? tried.clear : Effect.void
+            })
+          : Cause.hasInterruptsOnly(exit.cause)
+            ? Effect.suspend(() => (state.failed ? Effect.void : tried.clear))
+            : Effect.suspend(() => {
+                state.failed = true
+
+                return Effect.void
+              }),
+      ),
+    ),
+  }))
+
+  return Effect.succeed(watched)
+}
+
+/**
  * The same built-in, loading its plugins through an edited copy of its source instead of its own package: what an
  * installation's record of edited built-ins selects before the catalog is composed (`builtin-overrides.ts`).
  *
  * The entry keeps everything the built-in declares — its config Schema, its manifest and so its rights — and only the
  * module that produces the plugins comes from the copy. A copy that cannot load is skipped: the built-in runs, and
- * `plugins.list` reads the reason from `edit.skipped()`.
+ * `plugins.list` reads the reason from `edit.skipped()`. A copy that loads and then fails to set up, or never answers, is
+ * marked while it starts (`watchSetups`): the built-in keeps serving, and the next boot runs the built-in that ships.
  */
-export const loadingFrom = (entry: BuiltinPlugin, edit: Omit<BuiltinEdit, 'skipped'>): BuiltinPlugin => {
+export const loadingFrom = (entry: BuiltinPlugin, edit: Omit<BuiltinEdit, 'skipped'>, tried: BuiltinEditTrying): BuiltinPlugin => {
   let skipped: BuiltinEditProblem | null = null
   const live = entry.liveSettings ?? []
   const configSchema = entry.configSchema
@@ -204,17 +239,27 @@ export const loadingFrom = (entry: BuiltinPlugin, edit: Omit<BuiltinEdit, 'skipp
           Effect.suspend(() => {
             skipped = null
 
-            return Effect.tryPromise({ try: () => edit.load(withoutLive(live, decoded as never)), catch: (cause: unknown) => messageOf(cause) }).pipe(
-              // A copy is a person's own files, so the built-in they changed still runs when it does not: a broken save
-              // leaves the panel that works up, and the reason says which copy did not load and what to do about it.
-              Effect.catch(reason => {
-                skipped = {
-                  reason: `the edited copy of ${entry.id} in ${edit.directory} could not load: ${reason}`,
-                  hint: `Fix it with \`notre plugins edit start ${entry.id}\`, or remove ${entry.id} from the overrides record in ${edit.record} to run the ${entry.id} that ships with notrecode; your copy stays where it is, and nothing else changed.`,
-                }
-
-                return entry.resolve(config)
-              }),
+            return tried.mark.pipe(
+              Effect.andThen(
+                Effect.tryPromise({ try: () => edit.load(withoutLive(live, decoded as never)), catch: (cause: unknown) => messageOf(cause) }),
+              ),
+              Effect.flatMap(plugins => watchSetups(plugins, tried)),
+              Effect.catch(reason =>
+                // Nothing of a copy that does not load ever ran, so the mark is forgotten and the next start tries it
+                // again: the built-in they changed still runs, and the reason says which copy did not load and what to
+                // do about it.
+                tried.clear.pipe(
+                  Effect.andThen(
+                    Effect.sync(() => {
+                      skipped = {
+                        reason: `the edited copy of ${entry.id} in ${edit.directory} could not load: ${reason}`,
+                        hint: `Fix it with \`notre plugins edit start ${entry.id}\`, or remove ${entry.id} from the overrides record in ${edit.record} to run the ${entry.id} that ships with notrecode; your copy stays where it is, and nothing else changed.`,
+                      }
+                    }),
+                  ),
+                  Effect.andThen(entry.resolve(config)),
+                ),
+              ),
             )
           }),
       ),

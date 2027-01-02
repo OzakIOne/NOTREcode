@@ -1241,9 +1241,9 @@
     {
       "id": "change-a-built-in-plugin",
       "title": "Change a built-in plugin from a source checkout",
-      "summary": "plugins.edit.start copies the package folder of a built-in plugin (its sources, its manifest and its guide) into a draft when the installation runs from a source checkout, leaving out the installed dependencies and the folders a build wrote into, and answers the same draft when it is called again on that folder; a built-in whose source this installation neither carries nor can look up is refused with what to do instead; and plugins.edit.apply refuses a built-in's draft, saying the draft is kept, so the version that runs stays what it is.",
+      "summary": "plugins.edit.start copies the package folder of a built-in plugin (its sources, its manifest and its guide) into a draft when the installation runs from a source checkout, leaving out the installed dependencies and the folders a build wrote into, and answers the same draft when it is called again on that folder; a built-in whose source this installation neither carries nor can look up is refused with what to do instead. plugins.edit.apply copies the files that passed its checks into the installation's own folder for edited built-ins, named by their hash, and records that copy, which the next boot reads before it composes the catalog, so the copy runs in place of the built-in's package with the built-in's own manifest and rights; the draft stays free to edit, so neither a later edit of it nor a draft started again on another base changes what runs. A built-in cannot be swapped while it serves, so the answer names the restart that runs the copy, and an agent's call is put to the person as an installed plugin's is, naming a right or a plugin dependency the copy adds when it adds one. A start of that copy is marked while it runs and the mark clears once every one of its plugins set up, so a copy that loads and then fails to set up, or never answers, is skipped by the next start, which runs the built-in that ships and says why with plugins.edit.undo as the next step. plugins.edit.undo drops that entry, so the built-in runs the version notrecode ships again from the next start, and one active copy per built-in is what the record holds. A draft whose own test is red records nothing.",
       "surfaces": ["agent", "mcp"],
-      "operations": ["plugins.edit.start", "plugins.edit.apply"],
+      "operations": ["plugins.edit.start", "plugins.edit.apply", "plugins.edit.undo"],
       "settings": [],
       "proof": [
         {
@@ -1259,12 +1259,62 @@
         {
           "kind": "unit",
           "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
-          "test": "apply refuses a built-in's draft with what to do, keeps the draft, and the version that runs stays"
+          "test": "apply writes the record of edited built-ins, and the next boot runs the copy instead of the built-in"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "undo drops the entry, and the next boot runs the built-in again"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "an agent's apply of a built-in's change asks like an installed plugin's"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "an agent's apply of a built-in's change runs in full access without asking"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "a no leaves the record of a built-in's change as it was"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "the copy a start runs is the one that was applied"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "a draft that changes during an apply records nothing"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "a built-in's draft that fails its own tests is refused, and the files that run stay"
         },
         {
           "kind": "unit",
           "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
           "test": "copies its sources, manifest and guide, and never a dependency, a build or a link"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/builtin-override.test.ts",
+          "test": "one whose first plugin sets up and second does not is skipped on the next start, which runs the built-in"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/builtin-override.test.ts",
+          "test": "one whose first plugin does not set up and second does is skipped on the next start, which runs the built-in"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/builtin-override.test.ts",
+          "test": "one whose second plugin never answers is skipped after the process was stopped, and the next start runs the built-in"
         }
       ]
     },

@@ -6,8 +6,10 @@ import { type GenerationInfo, Kernel, type KernelShape } from '@notrecode/kernel
 import {
   type BuiltinPlugin,
   builtinPackage,
+  dropBuiltinEdit,
   HomeSettingsRules,
   isBuiltinEnabled,
+  PluginSources,
   requestedBuiltinIds,
   joinBuiltins,
   type OnboardingStep,
@@ -16,6 +18,7 @@ import {
   pluginApiVersion,
   requiredPlugins,
   satisfiesRange,
+  writeBuiltinEdit,
 } from '@notrecode/runtime'
 import { Verdict } from '@notrecode/kernel/contribution'
 import { effectiveMode } from '@notrecode/runtime-contracts/approval-mode'
@@ -2729,10 +2732,190 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
   }
 
   /**
+   * The package a built-in's draft holds, read the way the boot reads the copy its record names (`builtin-overrides.ts`
+   * `copyIn`): the manifest it declares, which says what its rights and its dependencies add to the built-in's own, and
+   * the entry file the boot imports in place of the built-in's package. A folder that is not that built-in's package is
+   * answered with the refusal the apply gives, so a draft nobody can run never becomes the copy that runs.
+   */
+  const builtinDraftPackage = (id: string, files: string) =>
+    Effect.gen(function* () {
+      const read = yield* PluginSources.packageDirectory(files)
+      if (Option.isNone(read))
+        return {
+          problem: {
+            reason: `the draft of ${id} in ${files} holds no plugin package (no package.json, no notrecode.plugin.json), so nothing changed`,
+            hint: `Start the draft again (\`notre plugins edit start ${id}\`) and leave its package.json in place: the boot reads the copy's package to find the entry it loads.`,
+          },
+        }
+      if ('problem' in read.value)
+        return { problem: { reason: `the draft of ${id} in ${files} could not be read: ${read.value.problem}`, hint: read.value.hint } }
+      if (read.value.id !== id)
+        return {
+          problem: {
+            reason: `the draft is ${read.value.id}, not ${id}`,
+            hint: `Set the copy's package back to ${id} (its package.json's "notrecode.id"), or start a draft of the plugin you meant to change.`,
+          },
+        }
+      if (read.value.entryPath === undefined)
+        return {
+          problem: {
+            reason: `the draft of ${id} in ${files} declares no builtin entry for its package.json exports to name, so the boot could not load it`,
+            hint: `Keep the "exports" of ${id}'s package.json (it names the ./builtin entry), or start the draft again (\`notre plugins edit start ${id}\`).`,
+          },
+        }
+
+      return { package: read.value }
+    })
+
+  /**
+   * What a draft of a built-in asks for that the built-in itself does not have: the rights its manifest declares and the
+   * plugin dependencies it adds, in the words a person reads on the card. Empty when it adds nothing, and when the folder
+   * holds no copy of that built-in's package (the apply refuses that, in its own words).
+   */
+  const builtinDraftAdditions = (known: Known, files: string) =>
+    Effect.gen(function* () {
+      const copy = yield* builtinDraftPackage(known.id, files)
+      if ('problem' in copy) return []
+      const rights = Grants.missingOf(Grants.requestedOf(copy.package.manifest), Grants.merge(Grants.requestedOf(known.manifest)))
+      const carried = new Set(requiredPlugins(known.manifest).map(each => each.id))
+
+      return [
+        ...rights,
+        ...requiredPlugins(copy.package.manifest)
+          .map(each => each.id)
+          .filter(id => !carried.has(id))
+          .map(id => `the plugin ${id}`),
+      ]
+    })
+
+  /**
+   * What a person does to run what an apply or an undo of a built-in left: a built-in cannot be swapped while it serves
+   * (the boot composes the catalog once), so the record is read by the next start. `notre serve --restart` takes the port
+   * over, and the Update NOTREcode panel's Restart server does the same from a page.
+   */
+  const restartFor = (id: string, what: string) =>
+    `${id} ${what} from the next start: restart NOTREcode (\`notre serve --restart\`, or Restart server in Update NOTREcode).`
+
+  /**
+   * The copy of a built-in's draft that runs, kept in the installation's own data beside `plugin-edits/`: every file of
+   * the draft is written into a temporary folder, whose own hash must be the one the apply checked before that folder is
+   * renamed to the name that hash gives, so a start reads a whole copy and exactly the tree that was tested. The draft
+   * itself is left alone — it is what a person goes on editing — and a later edit of it changes nothing this installation
+   * runs until an apply records another copy. A folder of that name that already holds exactly this content is that same
+   * copy, and is not written again. Nothing is renamed over the copy that runs now until this one is proven to be it, and
+   * the temporary folder goes away however this ends.
+   */
+  const keepBuiltinCopy = (options: { readonly id: string; readonly files: string; readonly integrity: string }) =>
+    Effect.gen(function* () {
+      const target = path.join(control.home, 'plugin-builtins', options.id, Store.contentDirectory(options.integrity))
+      if (yield* matches(target, options.integrity)) return target
+      const directory = path.dirname(target)
+      yield* fs.makeDirectory(directory, { recursive: true })
+      const staged = yield* fs.makeTempDirectory({ directory })
+      const kept = Effect.gen(function* () {
+        yield* Store.copyTree({ from: options.files, to: staged, skip: draftSourceSkip })
+        // What the copy holds is what runs, so it has to be the tree the apply hashed and tested: a draft that changed
+        // while it was being copied records nothing, and the folder the record names now is left as it is.
+        const copied = yield* Store.contentHash(staged, draftSourceSkip)
+        if (copied !== options.integrity)
+          return yield* Store.failed(
+            `the files of the draft of ${options.id} changed while they were being copied, so nothing was recorded and ${options.id} runs what it did`,
+            `Apply the change again once ${options.files} stops changing: an apply keeps the tree it hashed and tested, and the draft stays yours to edit.`,
+          )
+        // A folder of that name that is not this content cannot be what a record should name: this copy replaces it whole.
+        yield* fs.remove(target, { recursive: true, force: true })
+        yield* fs.rename(staged, target)
+
+        return target
+      })
+
+      return yield* kept.pipe(
+        Effect.onExit(exit => (Exit.isSuccess(exit) ? Effect.void : fs.remove(staged, { recursive: true, force: true }).pipe(Effect.ignore))),
+      )
+    })
+
+  /**
+   * `plugins.edit.apply` for a built-in plugin: a copy of the draft becomes the one this installation runs from its next
+   * start, kept under `<home>/plugin-builtins/<id>/` and written into the record the boot reads (`writeBuiltinEdit`). A
+   * person must have asked, the draft must be that built-in's own package and start from the files this installation
+   * carries now, and its own tests must pass. The files are hashed before those tests run and again when the copy is
+   * kept, so a draft that changed meanwhile records nothing. What the copy adds in rights or dependencies is what the
+   * person was asked about (`mayEditApply`): the entry keeps the built-in's own manifest, so a change to one grants no
+   * right the built-in does not have.
+   */
+  const applyBuiltinEdit = (input: {
+    readonly known: Known
+    readonly request: EditRequest
+    readonly directory?: string | undefined
+    readonly summary: string
+    readonly grant?: ReadonlyArray<string> | undefined
+  }) =>
+    Effect.gen(function* () {
+      const id = input.known.id
+      const directory = draftRoot(id, input.directory)
+      const files = path.join(directory, 'files')
+      // A built-in runs with its own manifest and rights, so nothing a caller names is granted: saying so beats a grant
+      // that quietly adds nothing, and nobody is asked for a right this installation cannot give.
+      const granted = Grants.merge(input.grant)
+      if (granted.length > 0)
+        return yield* Store.failed(
+          `${id} is a built-in: its copy runs with the built-in's own rights, so a grant adds nothing`,
+          `Leave \`grant\` out. Rights of its own need a plugin of your own: \`notre plugins install <its source>\`, and change that instead.`,
+        )
+      // A person asked: an agent's word for it is not enough, so the request is read from the thread itself.
+      yield* personRequest(input.request)
+      const draft = Option.getOrUndefined(yield* draftIn(directory))
+      if (draft === undefined || draft.plugin !== id)
+        return yield* Store.failed(
+          `${directory} holds no draft of ${id}`,
+          `Start one first: \`notre plugins edit start ${id}\`, then edit the files under ${files}.`,
+        )
+      // The copy would run over files nobody looked at: the draft starts again from what this installation carries now.
+      const source = Option.getOrUndefined(yield* builtinPackage(id))
+      const base = source === undefined ? draft.base : yield* Store.contentHash(source.directory, draftSourceSkip)
+      if (base !== draft.base)
+        return yield* Store.failed(
+          `the files this installation carries of ${id} changed since this draft started: run plugins.edit.start again`,
+          `\`notre plugins edit start ${id}\` copies them into ${directory} and moves the files you changed beside it (named in \`kept\`), so nothing is lost: apply the change again against what it carries now.`,
+        )
+      const copy = yield* builtinDraftPackage(id, files)
+      if ('problem' in copy) return yield* Store.failed(copy.problem.reason, copy.problem.hint)
+      // What the draft held when its tests started: the copy this installation keeps is exactly the tree that passed.
+      const tested = yield* Store.contentHash(files, draftSourceSkip)
+      if (yield* fs.exists(path.join(files, 'test'))) {
+        // A draft's own tests decide, as they do for an installed plugin: red never goes live.
+        const tests = Option.getOrNull(yield* runTests({ directory: files, timeout: '4 minutes' }))
+        if (tests !== null && !tests.result.passed)
+          return yield* Store.failed(
+            `the draft of ${id} fails its own tests (exit ${tests.result.exitCode}), so nothing changed and ${id} runs what it did`,
+            `${testFailure(tests)}\nFix the draft under ${files} and apply it again.`,
+          )
+      }
+      const applied = yield* Store.contentHash(files, draftSourceSkip)
+      if (applied !== tested)
+        return yield* Store.failed(
+          `the files of the draft of ${id} changed while its tests ran, so nothing was recorded and ${id} runs what it did`,
+          `Apply it again once ${files} stops changing: \`notre plugins edit apply ${id}\` keeps a copy of the files it checked, and the draft stays yours to edit.`,
+        )
+      const kept = yield* keepBuiltinCopy({ id, files, integrity: applied })
+      const written = yield* writeBuiltinEdit({ home: control.home, plugin: id, directory: kept, base: draft.base })
+      if (written.problem !== null) return yield* Store.failed(written.problem.reason, written.problem.hint)
+
+      return {
+        plugin: id,
+        from: base,
+        to: applied,
+        summary: input.summary,
+        next: restartFor(id, 'runs the copy'),
+      }
+    })
+
+  /**
    * `plugins.edit.apply`: the draft becomes the version that runs. The request must be a message a person wrote in that
    * thread, the draft must start from the version that runs, its manifest must be the same plugin, its permissions and its
    * own tests must hold; then it goes live make before break, so a failed load leaves the previous version serving. The
-   * change is recorded with the person's words, which an update reads to know what they wanted.
+   * change is recorded with the person's words, which an update reads to know what they wanted. A built-in plugin's draft
+   * is written into the installation's record instead: it runs from the next start, and the answer names that restart.
    */
   const editApply = (input: {
     readonly plugin: string
@@ -2743,15 +2926,11 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
   }) =>
     Effect.gen(function* () {
       const collected = yield* collect
-      const directory = draftRoot(input.plugin, input.directory)
-      const files = path.join(directory, 'files')
-      // A built-in's change cannot go live yet: the draft is what it stays, and the running version is untouched.
       const known = yield* find(collected, input.plugin)
       if (known.kind === 'builtin')
-        return yield* Store.failed(
-          `${input.plugin} is a built-in plugin, and a change to one is not applied yet`,
-          `Nothing changed and the draft is kept at ${files}. Until a release ships the source of a built-in plugin, its change stays a draft; a plugin you installed is changed with \`notre plugins edit start ${input.plugin}\` and applied the same way.`,
-        )
+        return yield* applyBuiltinEdit({ known, request: input.request, directory: input.directory, summary: input.summary, grant: input.grant })
+      const directory = draftRoot(input.plugin, input.directory)
+      const files = path.join(directory, 'files')
       const entry = yield* installedEntry(known)
       // A person asked: an agent's word for it is not enough, so the request is read from the thread itself.
       const request = yield* personRequest(input.request)
@@ -2835,18 +3014,42 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
    * runs; a wider `grant` is refused by the apply itself (nobody is asked a yes for a change that cannot happen); and an
    * installation in full access asks nobody, as it asks nobody for any other write.
    *
+   * A built-in plugin takes the same order as an installed one: the person's own call runs, full access asks nobody, and
+   * anything else is put to them, the card quoting their words and naming what the copy adds when it adds a right or a
+   * plugin dependency the built-in does not have. A grant is refused by the apply itself, whoever calls, so it reaches
+   * that refusal instead of a question.
+   *
    * A request that cannot be read is put to the person all the same (`unreadRequest`), and so is a read that fails before
    * it: the apply reads the thread again a moment later, so a read that failed once — older messages still being added,
    * the person's message arriving in between — would otherwise run the change with nobody asked.
    */
-  const mayEditApply = (input: { readonly plugin: string; readonly request: EditRequest; readonly grant?: ReadonlyArray<string> | undefined }) =>
+  const mayEditApply = (input: {
+    readonly plugin: string
+    readonly directory?: string | undefined
+    readonly request: EditRequest
+    readonly grant?: ReadonlyArray<string> | undefined
+  }) =>
     Effect.gen(function* () {
       if (yield* callerIsPerson) return Verdict.allow
       const { participant } = yield* CurrentInvocation
       const known = yield* find(yield* collect, input.plugin)
-      // A built-in's change cannot go live yet: the apply refuses it with what a person can do, so nobody is asked a yes
-      // for it.
-      if (known.kind === 'builtin') return Verdict.allow
+      if (known.kind === 'builtin') {
+        // A grant is no right to hand over: it is refused by the apply itself, whoever calls, so nothing is asked about it.
+        if (Grants.merge(input.grant).length > 0) return Verdict.allow
+        const additions = yield* builtinDraftAdditions(known, path.join(draftRoot(input.plugin, input.directory), 'files'))
+        if (!fromOutside(participant) && ApprovalModes.isFullAccess(yield* effectiveMode('approvals.getMode'))) return Verdict.allow
+        const asked = Option.getOrUndefined(yield* personRequest(input.request).pipe(Effect.option))
+        if (asked === undefined) return unreadRequest(input)
+        const quoted = asked.words === null ? 'a message with no words in it' : `“${asked.words}”`
+        const adds =
+          additions.length === 0
+            ? ''
+            : ` Its copy adds ${additions.join(', ')}, which ${input.plugin} does not have, and a built-in keeps its own rights.`
+
+        return Verdict.ask(
+          `An agent applies a change to the built-in plugin ${input.plugin}, from what a person wrote in thread ${asked.thread} (#${asked.seq}): ${quoted}.${adds} If that is not what you asked for, answer no and nothing changes.`,
+        )
+      }
       const entry = yield* installedEntry(known)
       if (Grants.missingOf(Grants.merge(input.grant), Grants.merge(entry.grant)).length > 0) return Verdict.allow
       if (!fromOutside(participant) && ApprovalModes.isFullAccess(yield* effectiveMode('approvals.getMode'))) return Verdict.allow
@@ -2878,10 +3081,38 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
    * `plugins.edit.undo`: put back a version this installation changed, from the copy the manager keeps, without a fetch.
    * One plugin moves: the lock entry and the shim it writes are that plugin's, one generation, so a second plugin changed
    * in between keeps its change. The undo is recorded as a change of its own, so it can be undone too.
+   *
+   * A built-in plugin's record holds one copy and numbers nothing, so an undo drops that entry: the built-in runs the
+   * version this build ships from the next start, and the answer names that restart.
    */
   const editUndo = (input: { readonly plugin: string; readonly to?: 'previous' | 'original' | number | undefined }) =>
     Effect.gen(function* () {
       const collected = yield* collect
+      const known = yield* find(collected, input.plugin)
+      if (known.kind === 'builtin') {
+        if (typeof input.to === 'number')
+          return yield* Store.failed(
+            `${input.plugin} keeps no numbered changes to go back to: a built-in's record holds one copy`,
+            `Undo drops it: \`notre plugins edit undo ${input.plugin}\`, and ${input.plugin} runs the version notrecode ships from the next start.`,
+          )
+        const dropped = yield* dropBuiltinEdit({ home: control.home, plugin: input.plugin })
+        if (dropped.problem !== null) return yield* Store.failed(dropped.problem.reason, dropped.problem.hint)
+        const copy = dropped.entry
+        if (copy === null)
+          return yield* Store.failed(
+            `${input.plugin} runs the version notrecode ships: nothing to undo`,
+            `A built-in's copy is dropped after it went live: \`notre plugins edit apply ${input.plugin}\` records the draft's copy, and this undo drops it.`,
+          )
+        const source = Option.getOrUndefined(yield* builtinPackage(input.plugin))
+
+        return {
+          plugin: input.plugin,
+          from: yield* Store.contentHash(copy.directory, draftSourceSkip).pipe(Effect.orElseSucceed(() => copy.base)),
+          // What the built-in itself holds now, else the files the copy started from: its package may not be on this machine.
+          to: source === undefined ? copy.base : yield* Store.contentHash(source.directory, draftSourceSkip),
+          next: restartFor(input.plugin, 'runs the version notrecode ships'),
+        }
+      }
       const { entry } = yield* draftable(input.plugin, collected)
       const record = yield* readEdits(editsFile(input.plugin))
       if (record === undefined || record.versions.length === 0)

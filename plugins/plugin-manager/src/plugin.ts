@@ -341,7 +341,14 @@ const exposures = exposeTools({
       cli: { positional: ['plugin'] },
       render: {
         _tag: 'Text' as const,
-        lines: ['{plugin} runs change {version}: {from|head:19}… → {to|head:19}…', '{summary}'],
+        lines: [
+          {
+            when: '{next|present:x}',
+            lines: ['{plugin} keeps the copy at {to|head:19}… (it ran {from|head:19}…), and {next}'],
+          },
+          { when: '{next|missing:x}', lines: ['{plugin} runs change {version}: {from|head:19}… → {to|head:19}…'] },
+          '{summary}',
+        ],
       },
     },
     {
@@ -350,7 +357,10 @@ const exposures = exposeTools({
       cli: { positional: ['plugin'] },
       render: {
         _tag: 'Text' as const,
-        lines: ['{plugin} runs change {version}: {from|head:19}… → {to|head:19}…'],
+        lines: [
+          { when: '{next|present:x}', lines: ['{plugin} runs what notrecode ships again from {to|head:19}…, and {next}'] },
+          { when: '{next|missing:x}', lines: ['{plugin} runs change {version}: {from|head:19}… → {to|head:19}…'] },
+        ],
       },
     },
     {

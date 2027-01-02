@@ -449,9 +449,9 @@ export const pluginsEditApply = defineOperation({
   // `asksAs` sentence cannot.
   exposure: ['admin'],
   description:
-    "Check a draft and make it the version that runs: the request must be a message a person wrote in that thread, the draft must start from the version that runs, its manifest and permissions must hold (an added permission fails with PluginPermissionsMissing) and its own tests under `test/` must pass; then the draft goes live, make before break, and the change is recorded with the person's words. An agent's call puts it to a person first, every time: the card names the plugin and quotes what they wrote, so a message that asked for something else is answered no and nothing changes; the installation's approval mode decides, as it does for every other write, so full access asks nobody. `grant` is a person's to give: a caller that is not a person and adds a right is refused with PluginPermissionsMissing, naming the page and the command the person runs. A failed load leaves the previous version running. A built-in plugin is refused, naming the draft it keeps: a change to one cannot go live yet, and nobody is asked for it. Runs only when a person asked.",
+    "Check a draft and make it the version that runs: the request must be a message a person wrote in that thread, the draft must start from the version that runs, its manifest and permissions must hold (an added permission fails with PluginPermissionsMissing) and its own tests under `test/` must pass; then the draft goes live, make before break, and the change is recorded with the person's words. An agent's call puts it to a person first, every time: the card names the plugin and quotes what they wrote, so a message that asked for something else is answered no and nothing changes; the installation's approval mode decides, as it does for every other write, so full access asks nobody. `grant` is a person's to give: a caller that is not a person and adds a right is refused with PluginPermissionsMissing, naming the page and the command the person runs. A failed load leaves the previous version running. A built-in plugin's draft is copied into this installation's own folder for edited built-ins, named by the hash of the files that passed those checks, and written into its record: nothing reloads, that copy runs from the next start, and `next` names that restart. The draft stays yours to edit, and neither a later edit of it nor a draft started again on another base changes what runs until an apply records another copy. Its copy keeps the built-in's own manifest and rights, so a right or a dependency it adds changes nothing, and the card names them: the agent's call is put to the person as an installed plugin's is, and a `grant` is refused since there is no right to give. Runs only when a person asked.",
   input: Schema.Struct({
-    plugin: Schema.NonEmptyString.annotate({ description: 'The id of the installed plugin whose draft to apply.' }),
+    plugin: Schema.NonEmptyString.annotate({ description: 'The id of the installed or built-in plugin whose draft to apply.' }),
     directory: Schema.optionalKey(Schema.String.annotate({ description: 'The draft folder `plugins.edit.start` answered; default the one it uses.' })),
     request: EditRequest,
     summary: Schema.NonEmptyString.annotate({ description: 'One line saying what the change does, in the words the person reads back.' }),
@@ -464,14 +464,17 @@ export const pluginsEditApply = defineOperation({
   }),
   output: Schema.Struct({
     plugin: Schema.String,
-    /** The integrity that ran before. */
+    /** The files that ran before: the integrity that ran, or the hash of a built-in's files. */
     from: Schema.String,
-    /** The integrity that runs now. */
+    /** The files that run now: the integrity of the version that runs, or the hash of the copy a built-in starts next. */
     to: Schema.String,
-    /** The number of this change: 1 is the first one this installation made to the plugin. */
-    version: Schema.Int,
-    generation: GenerationChange,
+    /** The number of this change: 1 is the first one this installation made to the plugin. Absent for a built-in, whose record holds one copy and numbers none. */
+    version: Schema.optionalKey(Schema.Int),
+    /** The generation a running plugin moved to. Absent for a built-in: nothing reloads, and its copy starts with the next server. */
+    generation: Schema.optionalKey(GenerationChange),
     summary: Schema.String,
+    /** The one step that starts a built-in's copy, since a built-in cannot be swapped while it serves: a restart, and how. */
+    next: Schema.optionalKey(Schema.String),
   }),
   error: PluginManagerError,
 })
@@ -482,7 +485,7 @@ export const pluginsEditUndo = defineOperation({
   asksAs: 'puts a plugin version back',
   exposure: ['admin'],
   description:
-    "Put back a version of an installed plugin this installation changed, from the copy it keeps: the one before this change (default), the author's original, or the numbered change `plugins.edit.apply` answered. It writes that version's lock entry and its shim as one generation and moves no other plugin. An undo is recorded too, so it can be undone. An agent's call asks a person first, every time, unless the installation runs in full access. Runs only when a person asked.",
+    "Put back a version of an installed plugin this installation changed, from the copy it keeps: the one before this change (default), the author's original, or the numbered change `plugins.edit.apply` answered. It writes that version's lock entry and its shim as one generation and moves no other plugin. An undo is recorded too, so it can be undone. An agent's call asks a person first, every time, unless the installation runs in full access. A built-in plugin keeps one copy and numbers nothing, so its undo drops that entry from the installation's record of edited built-ins: the built-in runs the version notrecode ships from the next start, nothing reloads, `next` names that restart, and a change number is refused. Runs only when a person asked.",
   input: Schema.Struct({
     plugin: Schema.NonEmptyString.annotate({ description: 'The id of the edited plugin.' }),
     to: Schema.optionalKey(
@@ -495,11 +498,16 @@ export const pluginsEditUndo = defineOperation({
   }),
   output: Schema.Struct({
     plugin: Schema.String,
+    /** The files that ran before: the integrity that ran, or the hash of the copy a built-in ran. */
     from: Schema.String,
+    /** The files that run now: the integrity put back, or the hash of a built-in's own files from its next start. */
     to: Schema.String,
-    /** The number of this change: undoing is a change of its own, with the version it put back. */
-    version: Schema.Int,
-    generation: GenerationChange,
+    /** The number of this change: undoing is a change of its own, with the version it put back. Absent for a built-in, whose undo drops the one copy its record holds. */
+    version: Schema.optionalKey(Schema.Int),
+    /** The generation a running plugin moved to. Absent for a built-in: nothing reloads, and the built-in serves again from the next server. */
+    generation: Schema.optionalKey(GenerationChange),
+    /** The one step that runs the built-in again: a restart, since a built-in cannot be swapped while it serves. */
+    next: Schema.optionalKey(Schema.String),
   }),
   error: PluginManagerError,
 })

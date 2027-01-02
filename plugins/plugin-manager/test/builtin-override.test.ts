@@ -7,7 +7,8 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { builtin, type BuiltinPlugin } from '@notrecode/runtime'
 import { registerPluginApiModules } from '@notrecode/runtime/plugin-api-registry'
 import { PluginControl } from '@notrecode/runtime-contracts/services'
-import { Effect, FileSystem, Path, Schema } from 'effect'
+import { Effect, FileSystem, Option, Path, Ref, Schema, Stream } from 'effect'
+import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { pluginsList } from '../src/contracts.ts'
 import { managerBuiltins, scratch, session } from './harness.ts'
 
@@ -17,10 +18,17 @@ import { managerBuiltins, scratch, session } from './harness.ts'
  * entry of an edited built-in imports that copy with the built-in's own manifest and rights; one copy runs, a copy that
  * cannot load is skipped while the built-in keeps serving, and a record nothing can read is ignored. Writing the record is
  * step 3.3's operation, so these tests write it themselves, the way a person's installation would hold it.
+ *
+ * A copy that does load and then fails while it sets up — or never answers at all — is the other half: the start marks it
+ * in `<home>/plugin-trying/<id>.json` before it runs the copy, and only every setup of the copy succeeding clears that
+ * mark, so the start after a bad one skips the copy and runs the built-in that ships.
  */
 
 // Each test boots a runtime (SQLite, the built-ins, the plugin host) and imports plugin modules from disk: seconds each.
 const boots = 30_000
+
+// A start this test stops itself: the copy's second plugin never answers, so the boot hangs until it is killed.
+const stopped = 120_000
 
 // A copy is imported in this process, so its shims export the very modules the runtime runs: a second copy of the kernel
 // would be a different Context and break the plugins it builds.
@@ -159,6 +167,106 @@ const writeBrokenManagerPackage = (directory: string) =>
       ),
     )
     yield* fs.writeFileString(path.join(directory, 'src', 'builtin.ts'), "throw new Error('the edited plugin manager does not import')\n")
+  })
+
+/** How one plugin of a copy sets up: answering (and saying so on stdout), failing, or never answering at all. */
+type Setup = 'answers' | 'fails' | 'never'
+
+/**
+ * The `setup` of one plugin of a copy, as source. `answers` also prints a line, which is how a test that runs the copy as a
+ * child process knows its setups were the thing the start hung on before it stops the process.
+ */
+const setupOf = (plugin: string, setup: Setup, contributions: string) => {
+  if (setup === 'never') return 'Effect.never'
+  if (setup === 'fails') return `Effect.fail(new Error(${JSON.stringify(`${plugin} of the copy did not set up`)}))`
+
+  return `Effect.gen(function* () {
+    console.log(${JSON.stringify(`${plugin} of the copy set up`)})
+    return ${contributions}
+  })`
+}
+
+/**
+ * A draft of `note` whose entry returns TWO plugins, as `plugins/acp`'s entry does: the boot sets up both, so whether the
+ * copy is kept is decided by every one of them. `first` is `note`, which answers `note.read`; `second` contributes nothing,
+ * so which of the two set up is never in doubt.
+ */
+const writeTwoPluginCopy = (options: { readonly directory: string; readonly first: Setup; readonly second: Setup }) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    yield* fs.makeDirectory(path.join(options.directory, 'src'), { recursive: true })
+    yield* fs.writeFileString(
+      path.join(options.directory, 'package.json'),
+      JSON.stringify(
+        {
+          name: '@notrecode/note',
+          version: '9.9.9',
+          private: true,
+          type: 'module',
+          exports: { './builtin': './src/builtin.ts' },
+          notrecode: { id: 'note', version: '9.9.9' },
+        },
+        null,
+        2,
+      ),
+    )
+    yield* fs.writeFileString(
+      path.join(options.directory, 'src', 'plugins.ts'),
+      `import { contribute } from '@notrecode/kernel/contribution'
+import { defineOperation } from '@notrecode/kernel/operation'
+import { definePlugin } from '@notrecode/kernel/plugin'
+import { Effect, Schema } from 'effect'
+
+const read = defineOperation({ id: 'note.read', kind: 'query', description: 'Answers what the note says.', input: Schema.Struct({}), output: Schema.String })
+
+export const noteCopy = definePlugin({
+  id: 'note',
+  version: '9.9.9',
+  operations: [read],
+  setup: ${setupOf('note', options.first, "[contribute(read).impl({ name: 'note', run: () => Effect.succeed('edited') })]")},
+})
+
+export const noteAgain = definePlugin({
+  id: 'note-again',
+  version: '9.9.9',
+  setup: ${setupOf('note-again', options.second, '[]')},
+})
+`,
+    )
+    yield* fs.writeFileString(
+      path.join(options.directory, 'src', 'builtin.ts'),
+      `import { Schema } from 'effect'
+import { noteAgain, noteCopy } from './plugins.ts'
+
+export const noteBuiltin = {
+  id: 'note',
+  description: 'The note this installation edited.',
+  config: Schema.Struct({}),
+  load: async () => [noteCopy, noteAgain],
+}
+`,
+    )
+  })
+
+/** Where a start marks the copy of `plugin` it is running: the file whose presence skips that copy on the next start. */
+const markOf = (home: string, plugin: string) => `${home}/plugin-trying/${plugin}.json`
+
+/**
+ * The start after one the copy did not finish: the built-in this build ships answers again, and `plugins.list` says which
+ * copy was skipped, why, and the one command that drops it — never a folder of a person's to delete.
+ */
+const skippedOnNextStart = (draft: string) =>
+  Effect.gen(function* () {
+    assert.strictEqual(yield* answerOf('note.read'), 'note', 'the built-in runs again')
+    const listed = yield* summaryOf('note')
+    assert.isDefined(listed, 'the built-in is listed once')
+    if (listed === undefined) return
+    const why = listed.diagnostics.join('\n')
+    assert.include(why, `the last start of the edited copy of note in ${draft} never finished`)
+    assert.include(why, 'notre plugins edit undo note', 'the next step drops the copy, and never deletes a person’s folder')
+    const active = yield* editsOf
+    assert.include(String(active.edits.note), 'never finished', 'the boot reports the copy it does not run')
   })
 
 /** The record of edited built-ins, written the way `plugins.edit.apply` will: one entry per built-in, with its draft and base. */
@@ -323,10 +431,117 @@ export const noteBuiltin = {
             if (listed === undefined) return
             const why = listed.diagnostics.join('\n')
             assert.include(why, `holds no plugin package`)
-            assert.include(why, 'notre plugins edit start note', 'the next step is a command, never a file to edit')
+            assert.include(why, 'notre plugins edit apply note', 'the next step is a command, never a file to edit')
+            assert.include(why, 'notre plugins edit undo note', 'and the way back to the built-in that ships')
           }),
         })
       }).pipe(Effect.provide(NodeServices.layer)),
     boots,
+  )
+})
+
+/** A start of the runtime in a child process, which is how a start that never finishes is stopped. */
+const bootFixture = new URL('./fixtures/two-plugin-copy-boot.ts', import.meta.url).pathname
+
+describe.concurrent('a copy of a built-in whose start did not finish', () => {
+  it.live(
+    'one whose first plugin sets up and second does not is skipped on the next start, which runs the built-in',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        const draft = path.join(dirs.root, 'drafts', 'note', 'files')
+        const mark = markOf(dirs.home, 'note')
+        yield* writeTwoPluginCopy({ directory: draft, first: 'answers', second: 'fails' })
+        yield* writeRecord({ home: dirs.home, text: entries([{ plugin: 'note', directory: draft }]) })
+        // The start that runs the copy: its first plugin answers, its second one does not set up.
+        const said = yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project, builtins: catalog },
+          use: answerOf('note.read'),
+        })
+        assert.strictEqual(said, 'edited', 'the copy’s own plugin served that start')
+        assert.isTrue(yield* fs.exists(mark), 'a start the copy did not finish leaves its mark behind')
+        assert.include(yield* fs.readFileString(mark), draft, 'the mark names the copy it is about')
+        // The start after it: the mark is still there, so the copy is skipped and the built-in serves.
+        yield* session({ home: dirs.home, profile: { project: dirs.project, builtins: catalog }, use: skippedOnNextStart(draft) })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'one whose first plugin does not set up and second does is skipped on the next start, which runs the built-in',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        const draft = path.join(dirs.root, 'drafts', 'note', 'files')
+        const mark = markOf(dirs.home, 'note')
+        yield* writeTwoPluginCopy({ directory: draft, first: 'fails', second: 'answers' })
+        yield* writeRecord({ home: dirs.home, text: entries([{ plugin: 'note', directory: draft }]) })
+        // The start that runs the copy: its second plugin sets up, and the first one — the one that answers — does not.
+        const served = yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project, builtins: catalog },
+          use: Effect.exit(answerOf('note.read')),
+        })
+        assert.strictEqual(served._tag, 'Failure', 'the plugin that answers never set up, so the copy answers nothing')
+        assert.isTrue(yield* fs.exists(mark), 'one plugin setting up does not finish the start of the copy')
+        yield* session({ home: dirs.home, profile: { project: dirs.project, builtins: catalog }, use: skippedOnNextStart(draft) })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'one whose second plugin never answers is skipped after the process was stopped, and the next start runs the built-in',
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const dirs = yield* scratch
+          const path = yield* Path.Path
+          const fs = yield* FileSystem.FileSystem
+          const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+          const draft = path.join(dirs.root, 'drafts', 'note', 'files')
+          const mark = markOf(dirs.home, 'note')
+          yield* writeTwoPluginCopy({ directory: draft, first: 'answers', second: 'never' })
+          yield* writeRecord({ home: dirs.home, text: entries([{ plugin: 'note', directory: draft }]) })
+          // A start of its own, stopped the way a person stops one that hangs: its first plugin set up, its second one
+          // never answered, and neither of them ended the start.
+          const child = yield* spawner.spawn(
+            ChildProcess.make(process.execPath, [bootFixture, dirs.home], {
+              cwd: path.join(import.meta.dirname, '..'),
+              extendEnv: true,
+              stdin: 'ignore',
+              stderr: 'pipe',
+              killSignal: 'SIGKILL',
+            }),
+          )
+          yield* Effect.addFinalizer(() => child.kill({ killSignal: 'SIGKILL' }).pipe(Effect.ignore))
+          // What the start says of itself, so a start that ends before it reaches the copy says why instead of only failing.
+          const named = yield* Ref.make<ReadonlyArray<string>>([])
+          yield* Effect.forkScoped(
+            Stream.runForEach(child.stderr.pipe(Stream.decodeText(), Stream.splitLines), line => Ref.update(named, lines => [...lines, line])),
+          )
+          const setUp = yield* child.stdout.pipe(
+            Stream.decodeText(),
+            Stream.splitLines,
+            Stream.filter(line => line.includes('of the copy set up')),
+            Stream.runHead,
+            Effect.timeoutOption('90 seconds'),
+            Effect.map(Option.flatten),
+          )
+          assert.isTrue(Option.isSome(setUp), `the copy ran: its first plugin set up before the start hung (it said: ${(yield* Ref.get(named)).join(' / ')})`)
+          yield* child.kill({ killSignal: 'SIGKILL' }).pipe(Effect.ignore)
+          // The end of the start: Effect answers a process stopped by a signal as a failure of its own, which this start
+          // is meant to end with.
+          yield* child.exitCode.pipe(Effect.exit)
+          assert.isTrue(yield* fs.exists(mark), 'a start nothing finished leaves its mark behind, whatever ended it')
+          // Here the same installation starts again, with the mark still there.
+          yield* session({ home: dirs.home, profile: { project: dirs.project, builtins: catalog }, use: skippedOnNextStart(draft) })
+        }).pipe(Effect.provide(NodeServices.layer)),
+      ),
+    stopped,
   )
 })
