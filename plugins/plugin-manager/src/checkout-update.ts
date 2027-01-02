@@ -43,6 +43,8 @@ interface Output {
   readonly exitCode: number
   readonly stdout: string
   readonly stderr: string
+  /** The step outlived its wait and was left to finish (`mayOutlast`): it may still do its work. */
+  readonly timedOut: boolean
 }
 
 /** A `git log` of the newest revisions is far below this; it bounds a checkout that prints something else. */
@@ -71,6 +73,9 @@ const gitHint = 'Check that git is installed and that the checkout is a git repo
 
 const stillRunning = 'Another git or jj command may hold the repository. Retry in a few minutes: the command goes on meanwhile.'
 
+/** How long the step that moves the checkout waits before it is left to finish: a slow disk, not a fault. */
+const moveTimeout: Duration.Input = '30 seconds'
+
 /** Runs a program in the checkout, never a shell, and never on a terminal prompt: a credential ask fails instead of hanging. */
 const run = Effect.fn('checkout command')(function* (options: {
   readonly command: string
@@ -79,6 +84,11 @@ const run = Effect.fn('checkout command')(function* (options: {
   readonly timeout?: Duration.Input
   /** It moves refs or the checkout: past `timeout` it is left to finish (`captureProcess`). */
   readonly writes?: boolean
+  /**
+   * It may outlive its wait and be left to finish: that answer says so instead of failing, because who runs it decides
+   * what an unfinished move leaves. Only a step that `writes` may.
+   */
+  readonly mayOutlast?: boolean
   readonly maxBytes?: number
   /** `tail` for a command run for what it does: its output only explains a failure. */
   readonly whenCut?: 'tail'
@@ -92,12 +102,16 @@ const run = Effect.fn('checkout command')(function* (options: {
     maxBytes: options.maxBytes ?? maxOutputBytes,
     writes: options.writes,
   }).pipe(Effect.mapError(error => Store.failed(error._tag === 'OutputCut' ? error.message : `${options.command} could not run: ${error.message}`, gitHint)))
-  if (result.timedOut)
+  if (result.timedOut) {
+    // Left to finish, it may still do its work: only the caller of a step that writes can say what that leaves behind.
+    if (options.writes === true && options.mayOutlast === true) return { exitCode: -1, stdout: '', stderr: '', timedOut: true } satisfies Output
+
     return yield* options.writes === true
       ? Store.failed(`${options.command} ${options.args[0] ?? ''} did not finish in time and is left to finish`, stillRunning)
       : Store.failed(`${options.command} ${options.args[0] ?? ''} did not finish in time`, gitHint)
+  }
 
-  const output: Output = { exitCode: result.exitCode ?? -1, stdout: result.stdout.trim(), stderr: result.stderr.trim() }
+  const output: Output = { exitCode: result.exitCode ?? -1, stdout: result.stdout.trim(), stderr: result.stderr.trim(), timedOut: false }
   return output
 })
 
@@ -237,6 +251,8 @@ const makeCheckoutUpdate = Effect.fn('checkout updates make')(function* (options
   readonly restartPlan?: Effect.Effect<RestartPlan | null> | undefined
   /** How a fetch or a move waits for a lock another process holds. */
   readonly whileBusy?: Schedule.Schedule<unknown> | undefined
+  /** How long a move of the checkout waits before it is left to finish; a test passes a shorter one. */
+  readonly moveTimeout?: Duration.Input | undefined
   /** Seconds the repair of a cut move watches a lock before it looks for the holder (`./cut-move.ts`). */
   readonly lockWait?: number | undefined
 }) {
@@ -258,12 +274,22 @@ const makeCheckoutUpdate = Effect.fn('checkout updates make')(function* (options
 
   const git = (cwd: string, args: ReadonlyArray<string>) => provide(text({ command: 'git', args, cwd }))
 
-  /** A command that writes refs, run again while another process holds one of the repository's locks. */
-  const writeRefs = (step: { readonly command: string; readonly args: ReadonlyArray<string>; readonly cwd: string; readonly timeout?: Duration.Input }) =>
+  /**
+   * A command that writes refs, run again while another process holds one of the repository's locks. `finished` is false
+   * for a step allowed to outlive its wait that did: it is left to finish, and may already have moved the checkout.
+   */
+  const writeRefs = (step: {
+    readonly command: string
+    readonly args: ReadonlyArray<string>
+    readonly cwd: string
+    readonly timeout?: Duration.Input
+    readonly mayOutlast?: boolean
+  }) =>
     provide(run({ ...step, writes: true, whenCut: 'tail' })).pipe(
       Effect.flatMap(output => {
+        if (output.timedOut) return Effect.succeed({ finished: false })
         const busy = lockBusy(output)
-        if (output.exitCode === 0 && !busy) return Effect.void
+        if (output.exitCode === 0 && !busy) return Effect.succeed({ finished: true })
         const failed = Store.failed(
           `${step.command} ${step.args.join(' ')} ${busy ? 'found the repository locked by another process' : `exited with ${output.exitCode}`}: ${output.stderr || output.stdout}`,
           busy ? 'Retry in a moment. If no git or jj command runs in that checkout, a crashed one left the lock file named above: delete it.' : gitHint,
@@ -499,7 +525,10 @@ const makeCheckoutUpdate = Effect.fn('checkout updates make')(function* (options
               Effect.map(output => output.split('\n').filter(line => line.trim() !== '').length),
               Effect.orElseSucceed(() => 0),
             )
-      const restartPlan = restart === 0 ? null : yield* options.restartPlan ?? Effect.succeed(null)
+      // An update whose move did not finish leaves its repair script beside the checkout, and the command is built from
+      // neither revision until that script ends: no restart is planned onto it until then.
+      const cut = (yield* cutMoveOf(directory)).script !== null
+      const restartPlan = restart === 0 || cut ? null : yield* options.restartPlan ?? Effect.succeed(null)
       const known = yield* provide(run({ command: 'git', args: ['rev-parse', '--verify', '--quiet', `refs/remotes/${tracking}`], cwd: directory }))
       const repositoryUrl = yield* repositoryOf(directory)
       const headAt = yield* git(directory, ['log', '-1', '--format=%ct', 'HEAD']).pipe(
@@ -536,7 +565,6 @@ const makeCheckoutUpdate = Effect.fn('checkout updates make')(function* (options
         behind === 0 ? [] : (yield* git(directory, ['diff', '--name-only', `HEAD...${tracking}`])).split('\n').filter(line => line.length > 0)
       const local = ahead === 0 ? [] : (yield* git(directory, ['log', `--max-count=${named}`, '--format=%h %s', `${tracking}..HEAD`])).split('\n')
       // A cut move's half-written files are no local changes: the next update finishes that move first.
-      const cut = (yield* cutMoveOf(directory)).script !== null
       const changed = behind === 0 || cut ? [] : yield* changedFiles(vcs, directory, snapshot)
 
       const blocked = behind === 0 ? null : blockerOf({ vcs, ahead, local, changed })
@@ -621,15 +649,17 @@ const makeCheckoutUpdate = Effect.fn('checkout updates make')(function* (options
 
   /** `jj git fetch` updates jj's view and the colocated git refs together; a bare `git fetch` would leave jj to import them. */
   const fetchIn = (directory: string) =>
-    Effect.flatMap(vcsOf(directory), vcs =>
-      vcs === 'jj'
-        ? writeRefs({
-            command: 'jj',
-            args: ['--no-pager', '--color=never', 'git', 'fetch', '--remote', options.remote, '--branch', options.branch],
-            cwd: directory,
-            timeout: Duration.infinity,
-          })
-        : writeRefs({ command: 'git', args: ['fetch', '--quiet', options.remote, options.branch], cwd: directory, timeout: Duration.infinity }),
+    Effect.asVoid(
+      Effect.flatMap(vcsOf(directory), vcs =>
+        vcs === 'jj'
+          ? writeRefs({
+              command: 'jj',
+              args: ['--no-pager', '--color=never', 'git', 'fetch', '--remote', options.remote, '--branch', options.branch],
+              cwd: directory,
+              timeout: Duration.infinity,
+            })
+          : writeRefs({ command: 'git', args: ['fetch', '--quiet', options.remote, options.branch], cwd: directory, timeout: Duration.infinity }),
+      ),
     )
 
   /**
@@ -827,12 +857,41 @@ const makeCheckoutUpdate = Effect.fn('checkout updates make')(function* (options
       const to = yield* git(directory, ['rev-parse', `refs/remotes/${tracking}`])
       yield* markMove(marker, CutMove.script({ directory, marker, vcs, from: head, to, install: installs ? install : null, lockWait: options.lockWait }))
       // jj moves its working copy onto the fetched trunk itself; under jj a git fast-forward would leave it to reconcile.
-      // Both name the revision the marker does, whatever another workspace fetches in between.
-      yield* ToCompletion.run(
+      // Both name the revision the marker does, whatever another workspace fetches in between. Past its wait the move is
+      // left to finish: it may already have moved the checkout, so what it left is read, never assumed.
+      const moved = yield* ToCompletion.run(
         vcs === 'jj'
-          ? writeRefs({ command: 'jj', args: ['new', ...undescribed, to], cwd: directory })
-          : writeRefs({ command: 'git', args: ['merge', '--ff-only', '--quiet', to], cwd: directory }),
+          ? writeRefs({
+              command: 'jj',
+              args: ['new', ...undescribed, to],
+              cwd: directory,
+              timeout: options.moveTimeout ?? moveTimeout,
+              mayOutlast: true,
+            })
+          : writeRefs({
+              command: 'git',
+              args: ['merge', '--ff-only', '--quiet', to],
+              cwd: directory,
+              timeout: options.moveTimeout ?? moveTimeout,
+              mayOutlast: true,
+            }),
       )
+      // The checkout may be half moved and its code not readable: nothing is installed or built from it, the repair
+      // script stays for whoever finishes the move, and no restart is planned onto a command that is not built.
+      if (!moved.finished) {
+        const unsettled = yield* statusIn(directory, false)
+        const builds = yield* fs.exists(path.join(directory, buildScript)).pipe(Effect.orElseSucceed(() => false))
+        return {
+          from: from.slice(0, before.checkout?.head.length ?? 8),
+          to: unsettled.checkout?.head ?? '',
+          count: Number(yield* git(directory, ['rev-list', '--count', `${from}..HEAD`])),
+          files: null,
+          ran: [],
+          problem: `${vcs === 'jj' ? 'jj new' : 'git merge --ff-only'} did not finish in time and is left to finish: the checkout may have moved, and the \`notre\` command was not built. Run the update again, or finish it by hand.`,
+          next: [`sh ${marker}`, ...(builds ? [`cd ${directory} && ${build.join(' ')}`] : []), restart],
+          status: unsettled,
+        } satisfies UpdateApplied
+      }
     }
     const reached = yield* git(directory, ['rev-parse', 'HEAD'])
     const files = yield* filesBetween(directory, taken ?? from, reached)
