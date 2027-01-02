@@ -155,12 +155,12 @@ describe('Settings › Signed-in browsers', () => {
       assert.deepStrictEqual(AskSignOut.body(2), [
         'It will need a new link to sign in again: run ',
         { code: 'notre web sign-in' },
-        ' on the server. 2 changes on shared panels in this tab are not saved yet. Signing out deletes them.',
+        ' on the server. 2 changes on shared panels in this browser are not saved yet. Signing out deletes them.',
       ])
       assert.deepStrictEqual(AskSignOut.body(1), [
         'It will need a new link to sign in again: run ',
         { code: 'notre web sign-in' },
-        ' on the server. 1 change on shared panels in this tab is not saved yet. Signing out deletes it.',
+        ' on the server. 1 change on shared panels in this browser is not saved yet. Signing out deletes it.',
       ])
     }),
   )

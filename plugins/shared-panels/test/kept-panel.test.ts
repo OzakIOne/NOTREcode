@@ -14,10 +14,12 @@ import { sharedPanelsPlugin } from '../src/index.ts'
 import counterPlugin from './counter/src/plugin.ts'
 import { type Device, makeDevice } from './device.ts'
 
-/** A change made without a connection survives a reload of the tab (^pgkeept5): a reload is a new client of the same person. */
+/** A change made without a connection survives a reload of the tab, and closing it (^pgkeept5, ^pgrcvr4t): a reload of it, or the same person's next tab, is a new client. */
 
 /** Each test its own panel: a session of an earlier test lives on, as in a page. */
 const panelOf = (id: string) => ({ thread: 't1', kind: 'counter', id })
+/** The name a panel's kept entries are written under, as the page makes it. */
+const nameOf = (id: string) => JSON.stringify(['t1', null, 'counter', id])
 const run = <A, E>(test: Effect.Effect<A, E, Scope.Scope | SqlClient.SqlClient | Path.Path>) =>
   test.pipe(Effect.scoped, Effect.provide([temporaryDatabase('kept-panel.db'), Path.layer]))
 
@@ -39,10 +41,10 @@ const pageLocks = {
 }
 
 /**
- * One tab's sessionStorage, without Web Locks until `locks(true)`: without them a reload's earlier page holds nothing,
- * while here its session lives on.
+ * One browser's localStorage, without Web Locks until `locks(true)`: without them a closed page holds nothing, while here
+ * its session lives on.
  */
-const tab = Effect.acquireRelease(
+const browser = Effect.acquireRelease(
   Effect.sync(() => {
     const items = new Map<string, string>()
     const storage = {
@@ -57,13 +59,13 @@ const tab = Effect.acquireRelease(
     }
     const navigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
     const locks = (on: boolean) => Object.defineProperty(globalThis, 'navigator', { value: on ? { locks: pageLocks } : {}, configurable: true })
-    Object.defineProperty(globalThis, 'sessionStorage', { value: storage, configurable: true })
+    Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true })
     locks(false)
     return { items, navigator, locks }
   }),
   ({ navigator }) =>
     Effect.sync(() => {
-      Reflect.deleteProperty(globalThis, 'sessionStorage')
+      Reflect.deleteProperty(globalThis, 'localStorage')
       if (navigator !== undefined) Object.defineProperty(globalThis, 'navigator', navigator)
     }),
 )
@@ -77,13 +79,14 @@ const holding = (lock: string) =>
       }),
   )
 
-/** The panel's entry the tab kept, and the lock its writer is held by. */
+/** The panel's entry this browser kept, and the lock its writer is held by: one entry per writer, named after it. */
 const keptEntry = (device: Device, id: string) => {
   const scope = scopeOf(device.client.participant)
-  const entry = keptPanels.read(scope).find(each => JSON.parse(each.id)[3] === id)
+  const name = nameOf(id)
+  const entry = keptPanels.read(scope).find(each => each.id === `${name} ${each.body.writer}`)
   if (entry === undefined) throw new Error(`nothing is kept for ${id}`)
-  const writers = `notrecode.shared-panels/${scope}/${entry.id}/`
-  return { writer: entry.body.writer, lock: `${writers}${entry.body.writer}`, writers }
+  const writers = `notrecode.shared-panels/${scope}/${name}/`
+  return { id: entry.id, writer: entry.body.writer, lock: `${writers}${entry.body.writer}`, writers }
 }
 
 /** Waits until a page holds a writer of this panel other than `writer`: it stopped waiting for that one. */
@@ -142,10 +145,10 @@ const until = (kernel: KernelShape, id: string, value: Schema.Json) =>
   )
 
 describe('a change made without a connection', () => {
-  it.effect('is kept in the tab, and the page after a reload saves it', () =>
+  it.effect('is kept in the browser, and the page after a reload saves it', () =>
     run(
       Effect.gen(function* () {
-        yield* tab
+        yield* browser
         const kernel = yield* makeKernelWithBus([sharedPanelsPlugin(), counterPlugin])
         const before = yield* makeDevice(kernel)
         const a = yield* open(before, 'reload')
@@ -166,7 +169,7 @@ describe('a change made without a connection', () => {
   it.effect('does not give way after the reload to the call of the same tab whose answer was lost', () =>
     run(
       Effect.gen(function* () {
-        yield* tab
+        yield* browser
         const kernel = yield* makeKernelWithBus([sharedPanelsPlugin(), counterPlugin])
         const before = yield* makeDevice(kernel)
         const a = yield* open(before, 'lost')
@@ -195,7 +198,7 @@ describe('a change made without a connection', () => {
   it.effect('a duplicated tab starts as a new writer, and its original sends its changes once', () =>
     run(
       Effect.gen(function* () {
-        const { locks } = yield* tab
+        const { locks } = yield* browser
         locks(true)
         const kernel = yield* makeKernelWithBus([sharedPanelsPlugin(), counterPlugin])
         const original = yield* makeDevice(kernel)
@@ -206,7 +209,7 @@ describe('a change made without a connection', () => {
         yield* a.reads(keptWords)
         const { writer } = keptEntry(original, 'duplicate')
 
-        // The duplicate reads the same storage, as a copy of the tab's, while the original holds its writer.
+        // The duplicate reads the same storage, while the original holds its writer.
         const copy = yield* makeDevice(kernel)
         const b = yield* open(copy, 'duplicate')
         yield* b.shows({})
@@ -217,16 +220,51 @@ describe('a change made without a connection', () => {
         yield* original.join
         yield* until(kernel, 'duplicate', 3)
         const saved = yield* revisionOf(kernel, 'duplicate', 'count')
-        // The original is gone: the duplicate sends what it left, and the server skips what it holds already.
+        // The original sent its change, so its entry went with it: nothing of it is left to take over once that page is gone.
         yield* a.close
-        yield* copy.calls(2)
         yield* b.shows({ count: 3, other: 1 })
         assert.deepStrictEqual(
           original.sent.map(input => input.write.client),
           [writer],
           'the original sent its change once',
         )
-        assert.strictEqual(yield* revisionOf(kernel, 'duplicate', 'count'), saved, 'the second call saved nothing again')
+        assert.strictEqual(copy.sent.length, 1, 'the duplicate sent its own change only')
+        assert.strictEqual(yield* revisionOf(kernel, 'duplicate', 'count'), saved, 'the change was saved once')
+      }),
+    ),
+  )
+
+  it.effect('keeps one entry per writer, so two live tabs of one panel never overwrite each other', () =>
+    run(
+      Effect.gen(function* () {
+        const { locks } = yield* browser
+        locks(true)
+        const kernel = yield* makeKernelWithBus([sharedPanelsPlugin(), counterPlugin])
+        const one = yield* makeDevice(kernel)
+        const a = yield* open(one, 'per-writer')
+        yield* a.shows({})
+        yield* one.cut
+        yield* a.set('count', 3)
+        yield* a.reads(keptWords)
+
+        // A second tab of the same person: it finds the first one's writer held, and keeps its own change beside it.
+        const two = yield* makeDevice(kernel)
+        const b = yield* open(two, 'per-writer')
+        yield* b.shows({})
+        yield* two.cut
+        yield* b.set('other', 1)
+        yield* b.reads(keptWords)
+
+        const scope = scopeOf(one.client.participant)
+        const name = nameOf('per-writer')
+        const kept = keptPanels.read(scope).filter(each => each.id.startsWith(`${name} `))
+        assert.deepStrictEqual(
+          kept.map(each => each.id),
+          kept.map(each => `${name} ${each.body.writer}`),
+          'each entry is named after its writer',
+        )
+        assert.strictEqual(new Set(kept.map(each => each.body.writer)).size, 2, 'one entry per writer, none overwritten')
+        assert.strictEqual(KeptChanges.count(), 2, 'signing out counts both tabs’ changes')
       }),
     ),
   )
@@ -234,7 +272,7 @@ describe('a change made without a connection', () => {
   it.effect('is saved after a reload whose earlier page lets go of its writer late', () =>
     run(
       Effect.gen(function* () {
-        const { items, locks } = yield* tab
+        const { items, locks } = yield* browser
         const kernel = yield* makeKernelWithBus([sharedPanelsPlugin(), counterPlugin])
         const before = yield* makeDevice(kernel)
         const a = yield* open(before, 'late')
@@ -265,7 +303,7 @@ describe('a change made without a connection', () => {
   it.effect('is deleted when the person signs out, and nothing more is kept for them', () =>
     run(
       Effect.gen(function* () {
-        const { items } = yield* tab
+        const { items } = yield* browser
         const kernel = yield* makeKernelWithBus([sharedPanelsPlugin(), counterPlugin])
         const device = yield* makeDevice(kernel)
         const a = yield* open(device, 'signed-out')
@@ -292,7 +330,7 @@ describe('a page that cannot keep changes', () => {
     [
       'whose storage throws',
       () =>
-        Object.defineProperty(globalThis, 'sessionStorage', {
+        Object.defineProperty(globalThis, 'localStorage', {
           get: () => {
             throw new Error('refused')
           },
@@ -303,7 +341,7 @@ describe('a page that cannot keep changes', () => {
     it.effect(`still saves a change, on a page ${page}`, () =>
       run(
         Effect.gen(function* () {
-          yield* tab
+          yield* browser
           setUp()
           const kernel = yield* makeKernelWithBus([sharedPanelsPlugin(), counterPlugin])
           const device = yield* makeDevice(kernel)

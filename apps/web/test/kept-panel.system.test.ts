@@ -1,14 +1,16 @@
 import { assert, describe, it } from '@effect/vitest'
-import type { Page, WebSocketRoute } from '@playwright/test'
+import type { BrowserContext, Page, WebSocketRoute } from '@playwright/test'
 import { Effect, Schema } from 'effect'
 import { desktop, openSettings, phone, platform, servedSession, settingsTab, shootInto, type Viewport, waitStep } from '@notrecode/web-testing'
 
 /**
- * A tick made on a page while the connection is gone survives a reload of the tab (^pgkeept5), on the real `notre serve`
- * at 1280 and 390 px. A tab that may keep nothing says to keep it open, and its tick is lost with it; a tab that keeps it
- * says so, and after a reload it is saved once the connection is back. Signing this device out says how many changes it
- * would delete. `NOTRECODE_SCREENSHOTS=1` writes `kept-<viewport>-*` under `plugins/shared-panels/artifacts/`: `before-*`
- * is the tab that keeps nothing, which reads as the panel did before.
+ * A tick made on a page while the connection is gone survives a reload of the tab (^pgkeept5), and closing it (^pgrcvr4t),
+ * on the real `notre serve` at 1280 and 390 px. A browser that may keep nothing says to keep it open, and its tick is lost
+ * with the tab; a browser that keeps it says so, and after a reload it is saved once the connection is back. A change kept
+ * by a closed tab is sent by the same person's next tab, and never by one while the tab that kept it lives; one kept over a
+ * month ago is dropped. Signing this device out says how many changes it would delete. `NOTRECODE_SCREENSHOTS=1` writes
+ * `kept-<viewport>-*` under `plugins/shared-panels/artifacts/`: `before-*` is the tab that keeps nothing, which reads as the
+ * panel did before.
  */
 
 const packingList =
@@ -36,9 +38,14 @@ const cardFrame = 'figure[data-artifact-card="html"] iframe'
 const cardNotice = 'figure[data-artifact-card="html"] [data-artifact-notice]'
 const keptWords = 'Not connected. Your changes are kept in this tab and saved when the connection is back.'
 const openWords = 'Not connected. Keep this open: your changes are saved when the connection is back.'
-const signOutWords = '1 change on shared panels in this tab is not saved yet. Signing out deletes it.'
+const signOutWords = '1 change on shared panels in this browser is not saved yet. Signing out deletes it.'
+/** Where a browser keeps a shared panel's unsent changes: one entry per panel and writer. */
+const outboxKey = 'notrecode.outbox.shared-panels/'
 
-/** The page's connection, which the test cuts (`cut`) or lets through without its calls to set a value (`holdSets`). */
+/**
+ * The page's connection, which the test cuts (`cut`) or lets through without its calls to set a value (`holdSets`). Routed
+ * on the page, not on its context: two tabs of one browser hold their own connection, and only the one cut goes.
+ */
 interface Wire {
   cut: boolean
   holdSets: boolean
@@ -49,7 +56,7 @@ const wired = (page: Page): Effect.Effect<Wire> =>
   Effect.gen(function* () {
     const wire: Wire = { cut: false, holdSets: false, links: new Set() }
     yield* Effect.promise(() =>
-      page.context().routeWebSocket(
+      page.routeWebSocket(
         () => true,
         (ws: WebSocketRoute) => {
           if (ws.protocols().includes('vite-hmr')) {
@@ -92,7 +99,21 @@ const ticked = (page: Page, step: string, key: string) =>
 const says = (page: Page, step: string, words: string) =>
   waitStep({ page, step, locator: page.locator(cardNotice, { hasText: words }).first(), timeout: 30_000 })
 
-/** The question Sign out this device asks, drawn, and left without an answer. */
+/**
+ * Waits until leaving the page asks the person first, or asks nothing: a closed tab's browser question, which a page
+ * prevents only while it holds a change this browser keeps no copy of.
+ */
+const leavingAsks = (page: Page, step: string, asks: boolean) =>
+  Effect.promise(async () => {
+    try {
+      await page.waitForFunction((expected: boolean) => !globalThis.dispatchEvent(new Event('beforeunload', { cancelable: true })) === expected, asks, {
+        timeout: 30_000,
+      })
+    } catch (error) {
+      throw new Error(`${step}: leaving ${asks ? 'never asked' : 'still asks'} after 30000 ms`, { cause: error })
+    }
+  })
+
 const signOutQuestion = Effect.fn('kept sign out question')(function* <E, R>(
   page: Page,
   viewport: Viewport,
@@ -155,7 +176,7 @@ describe('web: a tick made without a connection', () => {
                   page.addInitScript(() => {
                     const setItem = Storage.prototype.setItem
                     Storage.prototype.setItem = function (this: Storage, key: string, value: string) {
-                      if (this === globalThis.sessionStorage && key.startsWith('notrecode.outbox.shared-panels/'))
+                      if (this === globalThis.localStorage && key.startsWith('notrecode.outbox.shared-panels/'))
                         throw new DOMException('full', 'QuotaExceededError')
                       setItem.call(this, key, value)
                     }
@@ -193,6 +214,7 @@ describe('web: a tick made without a connection', () => {
             yield* cut(before.wire)
             yield* tick(before.page, 'Towels')
             yield* says(before.page, 'the tab says to keep it open', openWords)
+            yield* leavingAsks(before.page, 'a tab that keeps nothing asks before it closes', true)
             yield* shootTo(before.page, `kept-${viewport.name}-before-offline.png`)
             yield* Effect.promise(() => before.page.close())
 
@@ -202,6 +224,7 @@ describe('web: a tick made without a connection', () => {
             yield* cut(after.wire)
             yield* tick(after.page, 'Towels')
             yield* says(after.page, 'the tab says the tick is kept', keptWords)
+            yield* leavingAsks(after.page, 'a tab that keeps the tick asks nothing before it closes', false)
             yield* shootTo(after.page, `kept-${viewport.name}-after-offline.png`)
             yield* Effect.promise(() => after.page.reload({ waitUntil: 'domcontentloaded' }))
             after.wire.cut = false
@@ -360,6 +383,178 @@ describe('web: a tick made without a connection', () => {
           assert.deepStrictEqual(pageErrors, [], 'no page errors')
         }),
       // Justified: one served process, Chromium, per viewport three tabs, a cut connection and a reconnect.
+      300_000,
+    )
+
+    it.effect(
+      'survives closing the tab: the next tab of the same person sends it, a live tab keeps its own, and one kept a month ago goes',
+      () =>
+        Effect.gen(function* () {
+          const { call, loginLink, open, pageErrors } = yield* servedSession({
+            mintedOwner: true,
+            script,
+            plugins: {
+              'agent-loop': { config: { agents: [{ id: 'default', model: 'scripted/default', tools: ['artifacts.put'] }] } },
+              'shared-panels': { enabled: true, config: {} },
+            },
+          })
+          const shootTo = shootInto({ directory: new URL('../../../plugins/shared-panels/artifacts', import.meta.url).pathname })
+          yield* call('owner', 'config.set', { key: 'approvals.mode', value: 'full-access' })
+          const thread = Schema.decodeUnknownSync(Created)(yield* call('owner', 'threads.create', { title: 'A weekend by the lake, two tabs' })).id
+          yield* call('owner', 'messages.send', { thread, parts: [{ _tag: 'Text', text: ask }] })
+          yield* call('owner', 'agent.run', { threadId: thread, wait: true })
+
+          /** A tab of this person in a browser context of its own: the sign-in link sets that context's session. */
+          const signIn = Effect.fn('kept tabs sign in')(function* (name: string) {
+            const page = yield* open(desktop, name)
+            const wire = yield* wired(page)
+            const link = yield* loginLink('owner')
+            yield* Effect.promise(() => page.goto(link))
+            yield* waitStep({
+              page,
+              step: 'the owner is connected',
+              locator: page.locator('#connection[data-status="connected"]'),
+              state: 'attached',
+              timeout: 60_000,
+            })
+
+            return { page, wire }
+          })
+          /** A page of that browser: another tab of the same person, with the same storage and the same session. */
+          const beside = Effect.fn('kept tab beside')(function* (browser: BrowserContext, label: string) {
+            const tab = yield* Effect.promise(() => browser.newPage())
+            tab.on('pageerror', error => pageErrors.push(`${label}: ${error.message}`))
+            tab.setDefaultTimeout(60_000)
+
+            return tab
+          })
+          /** The tab of this person that keeps a change and then closes: a browser of its own. */
+          const first = yield* signIn('first tab')
+          const browser = first.page.context()
+          // The host the signed-in tabs are on, which the browser resolves to the server: a page of the same browser keeps it.
+          const site = new URL(first.page.url()).origin
+          const visit = Effect.fn('kept tabs visit')(function* (page: Page) {
+            yield* Effect.promise(() => page.goto(`${site}/?thread=${encodeURIComponent(thread)}`))
+            yield* waitStep({ page, step: 'the page is drawn', locator: page.locator(cardFrame).last(), timeout: 30_000 })
+            yield* waitStep({
+              page,
+              step: 'the page has its values',
+              locator: page.locator(cardFrame).last().contentFrame().locator('input:not([disabled])').first(),
+            })
+          })
+          const checkedIs = (page: Page, step: string, key: string, checked: boolean) =>
+            waitStep({
+              page,
+              step,
+              locator: page
+                .locator(cardFrame)
+                .last()
+                .contentFrame()
+                .locator(`[data-key="${key}"]${checked ? ':checked' : ':not(:checked)'}`),
+              timeout: 60_000,
+            })
+          /** The changes this browser keeps, one entry per panel and writer. */
+          const keptKeys = (page: Page) =>
+            Effect.promise(() => page.evaluate(prefix => Object.keys(localStorage).filter(key => key.startsWith(prefix)), outboxKey))
+          /** When each change this browser keeps was kept. */
+          const keptAts = (page: Page) =>
+            Effect.promise(() =>
+              page.evaluate(
+                prefix =>
+                  Object.entries(localStorage)
+                    .filter(([key]) => key.startsWith(prefix))
+                    .map(([, value]) => {
+                      const entry: { at: number } = JSON.parse(value)
+                      return entry.at
+                    }),
+                outboxKey,
+              ),
+            )
+          /** Waits until this browser keeps exactly `wanted` changes. */
+          const keepsOnly = (page: Page, step: string, wanted: number) =>
+            Effect.promise(async () => {
+              try {
+                await page.waitForFunction(
+                  ([prefix, count]) => Object.keys(localStorage).filter(key => key.startsWith(prefix)).length === count,
+                  [outboxKey, wanted] as const,
+                  { timeout: 30_000 },
+                )
+              } catch (error) {
+                const left = await page.evaluate(prefix => Object.keys(localStorage).filter(key => key.startsWith(prefix)), outboxKey)
+                throw new Error(`${step} after 30000 ms; still kept: ${left.join(' | ')}`, { cause: error })
+              }
+            })
+          /**
+           * Ages every change this browser keeps to 2001: over a month before any clock this runs on, which is what a
+           * browser nobody came back to holds.
+           */
+          const longAgo = 1_000_000_000_000
+          const ageKept = (page: Page) =>
+            Effect.promise(() =>
+              page.waitForFunction(
+                ([prefix, at]) => {
+                  for (const [key, value] of Object.entries(localStorage)) {
+                    if (!key.startsWith(prefix)) continue
+                    const entry: { at: number } = JSON.parse(value)
+                    if (entry.at !== at) {
+                      entry.at = at
+                      localStorage.setItem(key, JSON.stringify(entry))
+                    }
+                  }
+                  return true
+                },
+                [outboxKey, longAgo] as const,
+                { timeout: 30_000 },
+              ),
+            )
+
+          // One tab ticks a box with no connection: the change is kept, and closing that tab asks the person nothing.
+          yield* visit(first.page)
+          yield* cut(first.wire)
+          yield* tick(first.page, 'Towels')
+          yield* says(first.page, 'the first tab says the tick is kept', keptWords)
+          yield* leavingAsks(first.page, 'a tab that keeps the tick asks nothing before it closes', false)
+          yield* shootTo(first.page, 'kept-tab-first-kept.png')
+
+          // Kept under its writer, never under the bare panel: two tabs of one panel never overwrite each other's entry.
+          const kept = yield* keptKeys(first.page)
+          assert.strictEqual(kept.length, 1, 'the browser keeps the first tab’s change')
+          assert.match(kept[0] ?? '', /%20[^/]+$/, 'the entry is named after its writer')
+
+          // Nobody else may send it while its tab lives: the server holds no tick.
+          const reader = yield* signIn('reader tab')
+          yield* visit(reader.page)
+          yield* checkedIs(reader.page, 'the server does not hold the tick while its tab lives', 'towels', false)
+
+          // The first tab closes, and the same person's next tab sends what it left.
+          yield* Effect.promise(() => first.page.close())
+          const secondTab = yield* beside(browser, 'second tab')
+          yield* wired(secondTab)
+          yield* visit(secondTab)
+          yield* ticked(secondTab, 'the second tab shows the tick the closed tab kept', 'towels')
+          yield* shootTo(secondTab, 'kept-tab-second-sent.png')
+          yield* visit(reader.page)
+          yield* ticked(reader.page, 'the server holds the tick of the closed tab', 'towels')
+
+          // A change kept over a month ago is not sent weeks late: the next page drops it.
+          const stale = yield* signIn('stale tab')
+          yield* visit(stale.page)
+          yield* cut(stale.wire)
+          yield* tick(stale.page, 'Torch')
+          yield* says(stale.page, 'the stale tab says the tick is kept', keptWords)
+          yield* ageKept(stale.page)
+          const keptAt = yield* keptAts(stale.page)
+          assert.ok(keptAt.length === 1 && keptAt.every(at => at === longAgo), `the change is kept over a month ago: ${keptAt.join(', ')}`)
+          // The next page needs its connection to draw the card, and the panel it opens is what drops the stale change.
+          stale.wire.cut = false
+          yield* Effect.promise(() => stale.page.reload({ waitUntil: 'domcontentloaded' }))
+          yield* keepsOnly(stale.page, 'a change kept over a month ago is dropped', 0)
+          yield* visit(reader.page)
+          yield* checkedIs(reader.page, 'a change kept over a month ago was never sent', 'torch', false)
+          yield* checkedIs(reader.page, 'the tick kept by the closed tab is still saved', 'towels', true)
+          assert.deepStrictEqual(pageErrors, [], 'no page errors')
+        }),
+      // Justified: one served process, Chromium, four tabs (two of one browser), two reloads and a reconnect.
       300_000,
     )
   })
