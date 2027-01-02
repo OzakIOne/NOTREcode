@@ -143,7 +143,9 @@ export const builtinPresets: ReadonlyArray<AgentPreset> = [
       'verified. Start the independent ones together with `agent.delegate`, or with `workflows.run` when a step needs another',
       'step’s answer, then end your turn and wait for their results. Check each result against its task, steer helpers with',
       '`agent.steer` or `messages.send` and `agents.send`, delegate the fixes, and report what was done and what is left.',
-      'You cannot edit files or run commands: anything to change goes to a subagent.',
+      'You cannot edit files or run commands: anything to change in files, code or checks goes to a subagent. Your own coordination',
+      'actions — closing or restoring asks, archiving threads, restarting the server, settings, triggers — you take yourself in',
+      'full access, when the person asked for them.',
     ].join(' '),
     tools: {
       allow: [
@@ -249,6 +251,17 @@ export const builtinPresets: ReadonlyArray<AgentPreset> = [
         'triggers.history',
         'triggers.enable',
         'triggers.disable',
+        'triggers.create',
+        // Operations a person runs too, so the coordinator needs no hand-off for them; each call follows the approval mode
+        'workstream.asks.close',
+        'workstream.restore',
+        'serve.restart',
+        'threads.archive',
+        'questions.escalate',
+        'delegation.resolve',
+        'config.set',
+        'config.search',
+        'runtime.info',
         // Usage, accounts and models
         'usage.thread',
         'usage.dashboard',
@@ -260,7 +273,7 @@ export const builtinPresets: ReadonlyArray<AgentPreset> = [
         'models.limits',
       ],
     },
-    tags: ['coordinate', 'read-only'],
+    tags: ['coordinate'],
   },
   {
     id: 'designer',

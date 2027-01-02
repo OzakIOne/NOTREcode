@@ -7,7 +7,7 @@
 │                              ││  ── Answered on <machine> · scripted/default ──                                      │
 │                              ││                                                                                      │
 │              ┌─ Agents · 9 ───────────────────────────────────────────────────────────────────────────┐              │
-│              │   ○ coordinator   model inherit · approvals inherit · 117 tools                        │              │
+│              │   ○ coordinator   model inherit · approvals inherit · 127 tools                        │              │
 │              │   ○ designer      model inherit · approvals inherit · all tools · 41 call rules        │              │
 │              │   ○ drawer        model inherit · approvals inherit · 19 tools                         │              │
 │              │   ○ executor      model inherit · approvals inherit · all tools · 35 call rules        │              │

@@ -605,6 +605,22 @@ describe('agent presets', () => {
           ['agent.delegate', 'agent.children', 'workflows.run', 'fs.read', 'runs.retry', 'runs.resume', 'triggers.enable', 'triggers.disable', 'artifacts.put'],
         )
         for (const edit of ['fs.write', 'fs.edit', 'fs.applyPatch', 'shell.run']) assert.notInclude(coordinatorAllow, edit)
+        // In full access the coordinator runs the operations a person runs too: asks, archive, restart, settings, triggers.
+        assert.includeMembers(
+          [...coordinatorAllow],
+          [
+            'workstream.asks.close',
+            'workstream.restore',
+            'serve.restart',
+            'threads.archive',
+            'questions.escalate',
+            'delegation.resolve',
+            'config.set',
+            'config.search',
+            'runtime.info',
+            'triggers.create',
+          ],
+        )
         assert.notInclude(drawerAllow, 'fs.write')
         assert.notInclude(drawerAllow, 'shell.run')
         assert.deepStrictEqual(source(trusted, 'reviewer')?.shadows, ['builtin'])

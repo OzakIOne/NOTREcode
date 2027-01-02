@@ -2,7 +2,7 @@
 │/ search              ││ you                                                  │
 │● review the storefro…││  review the storefront change                        │
 │ ┌─ Agents · 9 ─────────────────────────────────────────────────────────────┐ │
-│ │ › ○ coordinator   model inherit · approvals inherit · 117 tools          │ │
+│ │ › ○ coordinator   model inherit · approvals inherit · 127 tools          │ │
 │ │   ○ designer      model inherit · approvals inherit · all tools · 41 ca… │ │
 │ │   ○ drawer        model inherit · approvals inherit · 19 tools           │ │
 │ │   ○ executor      model inherit · approvals inherit · all tools · 35 ca… │ │
