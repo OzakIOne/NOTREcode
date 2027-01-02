@@ -140,7 +140,12 @@ const takesHeight = (page: Page, selector: string, height: number) =>
 const fitsItsPage = (page: Page, selector: string, bounds: { readonly min: number; readonly max: number }) =>
   Effect.gen(function* () {
     const frame = page.locator(selector).first()
-    const drawn = yield* Effect.promise(() => frame.contentFrame().locator('html').evaluate(root => root.scrollHeight))
+    const drawn = yield* Effect.promise(() =>
+      frame
+        .contentFrame()
+        .locator('html')
+        .evaluate(root => root.scrollHeight),
+    )
     const box = yield* Effect.promise(() =>
       frame.evaluate(element => {
         const style = getComputedStyle(element)
