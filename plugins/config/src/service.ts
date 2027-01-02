@@ -1412,7 +1412,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
             {
               id: row.id,
               permissions,
-              hint: `Grant them yourself after the import: \`notre plugins enable ${row.id} --grant ${permissions.join(' --grant ')}\`.`,
+              hint: `Grant them yourself after the import: \`notre plugins enable ${shellWord(row.id)} --grant ${permissions.map(shellWord).join(' --grant ')}\`.`,
             },
           ]
     })
