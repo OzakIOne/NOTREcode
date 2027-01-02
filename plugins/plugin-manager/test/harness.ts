@@ -4,6 +4,7 @@ import { local, type ProfileOptions, type Runtime, distributionBuiltins } from '
 import { ConfigProvider, Effect, FileSystem, Layer, Path, type Schema } from 'effect'
 import { pluginManagerBuiltin } from '../src/builtin.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
+import type { PluginControl } from '@notrecode/runtime-contracts/services'
 
 /** The distribution's built-in entries, the runtime's and those its plugin packages carry. */
 const builtinPlugins = await Effect.runPromise(distributionBuiltins().pipe(Effect.provide(NodeServices.layer)))
@@ -35,7 +36,7 @@ export const session = <A, E>(options: {
   readonly profile?: ProfileOptions
   /** Extra environment variables (PATH, a fake API key) the runtime sees; `NOTRECODE_HOME` is always `options.home`. */
   readonly env?: Readonly<Record<string, string>>
-  readonly use: Effect.Effect<A, E, Kernel | Runtime | FileSystem.FileSystem | Path.Path>
+  readonly use: Effect.Effect<A, E, Kernel | PluginControl | Runtime | FileSystem.FileSystem | Path.Path>
 }) =>
   options.use.pipe(
     Effect.provide(

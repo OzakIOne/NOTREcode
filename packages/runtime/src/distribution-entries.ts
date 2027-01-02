@@ -48,7 +48,7 @@ const catalogueProfile = (ids: ReadonlyArray<string>): PluginIndexProfile => ({
 /* oxlint-disable antislop/no-unknown-parameters, antislop/no-known-value-widening, antislop/no-unsafe-dictionary-type --
    the boundary of a module imported by path: its exports have no static type, so each is narrowed here before use. */
 
-type EntryDeclaration = Parameters<typeof builtin>[0]
+export type EntryDeclaration = Parameters<typeof builtin>[0]
 
 /** A built-in entry as a package declares it (`builtin.ts`): an id, a description, a config Schema and a load. */
 const isEntryDeclaration = (value: unknown): value is EntryDeclaration =>
@@ -61,6 +61,10 @@ const isEntryDeclaration = (value: unknown): value is EntryDeclaration =>
   'config' in value &&
   Schema.isSchema(value.config) &&
   (('load' in value && typeof value.load === 'function') || ('plugins' in value && typeof value.plugins === 'function'))
+
+/** The declaration an entry module exports for `id`, when it exports one: what an edited copy of a built-in loads with. */
+export const entryDeclarationOf = (module: EntryModule, id: string): EntryDeclaration | undefined =>
+  Object.values(module).find((value): value is EntryDeclaration => isEntryDeclaration(value) && value.id === id)
 
 const entriesOf = (module: EntryModule, named: ReadonlySet<string>): ReadonlyArray<BuiltinPlugin> =>
   Object.values(module).flatMap(value => (isEntryDeclaration(value) && named.has(value.id) ? [builtin(value)] : []))

@@ -3,6 +3,8 @@ import type { PersonOnlyStays } from '@notrecode/kernel/operation'
 import { Effect, Option, Schema, Struct, type Layer, type Types } from 'effect'
 import type {
   AsksWhile,
+  BuiltinEdit,
+  BuiltinEditProblem,
   BuiltinManifest,
   BuiltinPlugin,
   BuiltinProfile,
@@ -15,6 +17,10 @@ import type {
 import { missingPackageOf } from '@notrecode/runtime-contracts/not-installed'
 import type { MentionObserver, ProducedNotificationKind } from '@notrecode/runtime-contracts/notifications'
 import type { ContributionOffer } from '@notrecode/runtime-contracts/contributions'
+
+/* oxlint-disable antislop/no-export-bag -- this module is the one place a built-in declaration becomes an entry: creating
+   one, reloading one (`notre serve --hot`) and loading one from an edited copy of its source are that same concern, and a
+   namespace class would only rename `builtin`. */
 
 type BuiltinOptions<A, Live extends keyof A & string = never> = {
   readonly id: string
@@ -97,6 +103,22 @@ const loadOf = <A>(options: { readonly id: string; readonly load: (config: A) =>
 const loadedConfig = <A extends object, Live extends keyof A & string>(live: ReadonlyArray<Live>, config: A): Omit<A, Live> =>
   live.length === 0 ? config : Struct.omit(config, live)
 
+/**
+ * `loadedConfig` for the config an entry's own Schema already decoded, as a copy of its source receives it: the values
+ * that Schema read, without the fields the entry reads in each call.
+ */
+const withoutLive = (live: ReadonlyArray<string>, config: object): object => {
+  if (live.length === 0) return config
+  // SAFETY: the names are this entry's own `liveSettings`, which are fields of the config its Schema decoded, so the key
+  // type is narrower than `string` only to the compiler.
+  const dropped: ReadonlyArray<never> = live as ReadonlyArray<never>
+
+  return Struct.omit(config, dropped)
+}
+
+/** What a rejection from a module that did not run says, as the one line a person reads in `plugins.list`. */
+const messageOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
+
 export const builtin = <A extends object, const Live extends keyof A & string = never>(options: BuiltinOptions<A, Live>): BuiltinPlugin => {
   const loaded = (config: A) => loadedConfig(options.liveSettings ?? [], config)
   const entry: Types.Mutable<BuiltinPlugin> = {
@@ -152,4 +174,45 @@ export const builtin = <A extends object, const Live extends keyof A & string = 
   if (options.provides !== undefined) entry.provides = options.provides
 
   return entry
+}
+
+/**
+ * The same built-in, loading its plugins through an edited copy of its source instead of its own package: what an
+ * installation's record of edited built-ins selects before the catalog is composed (`builtin-overrides.ts`).
+ *
+ * The entry keeps everything the built-in declares — its config Schema, its manifest and so its rights — and only the
+ * module that produces the plugins comes from the copy. A copy that cannot load is skipped: the built-in runs, and
+ * `plugins.list` reads the reason from `edit.skipped()`.
+ */
+export const loadingFrom = (entry: BuiltinPlugin, edit: Omit<BuiltinEdit, 'skipped'>): BuiltinPlugin => {
+  let skipped: BuiltinEditProblem | null = null
+  const live = entry.liveSettings ?? []
+  const configSchema = entry.configSchema
+
+  return {
+    ...entry,
+    edit: { ...edit, skipped: () => skipped },
+    resolve: config =>
+      Effect.flatMap(
+        configSchema === undefined ? Effect.succeed(config) : Schema.decodeUnknownEffect(configSchema)(config, { onExcessProperty: 'error', errors: 'all' }),
+        decoded =>
+          // Each resolve answers for itself: a copy that loads after one that did not is not reported as skipped.
+          Effect.suspend(() => {
+            skipped = null
+
+            return Effect.tryPromise({ try: () => edit.load(withoutLive(live, decoded as never)), catch: (cause: unknown) => messageOf(cause) }).pipe(
+              // A copy is a person's own files, so the built-in they changed still runs when it does not: a broken save
+              // leaves the panel that works up, and the reason says which copy did not load and what to do about it.
+              Effect.catch(reason => {
+                skipped = {
+                  reason: `the edited copy of ${entry.id} in ${edit.directory} could not load: ${reason}`,
+                  hint: `Fix it with \`notre plugins edit start ${entry.id}\`, or delete ${edit.directory} to run the ${entry.id} that ships with notrecode; nothing else changed.`,
+                }
+
+                return entry.resolve(config)
+              }),
+            )
+          }),
+      ),
+  }
 }

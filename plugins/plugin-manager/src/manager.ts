@@ -725,6 +725,9 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       const loadingDiagnostics = notServingNote({ collected, known, status })
       // Only `local` has a loader today (plans/14 K6): a non-local declaration is shown, never refused.
       const revertedNote = collected.active.reverted[known.id]
+      // The edited copy of a built-in's source that did not load, when the installation selected one: the built-in serves,
+      // and the person reads why their change is not the one on their screen (`builtin-overrides.ts`).
+      const editNote = collected.active.edits[known.id]
       const placed =
         placement === 'local' || status !== 'enabled'
           ? loadingDiagnostics
@@ -733,6 +736,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       const diagnostics = [
         ...(quarantined === undefined ? [] : [`${quarantined.note} ${quarantined.hint}`]),
         ...(revertedNote === undefined ? [] : [revertedNote]),
+        ...(editNote === undefined ? [] : [editNote]),
         ...placed,
         ...(fallback === null ? [] : [`${fallback.reason}. ${fallback.hint}`]),
       ]

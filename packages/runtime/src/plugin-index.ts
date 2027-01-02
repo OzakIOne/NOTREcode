@@ -234,6 +234,13 @@ const readPackage = Effect.fn('plugin index read package')(function* (options: {
 
 const isInvalid = (read: Found | PluginIndexInvalid): read is PluginIndexInvalid => 'problem' in read
 
+/**
+ * One package folder read on its own, without a profile or a source list: the manifest, the version and the file its
+ * `entries.builtin` resolves to. `none` when the folder holds no package at all; an answer with a `problem` when it holds
+ * one whose manifest or entry cannot be read.
+ */
+export const packageDirectory = (directory: string) => readPackage({ kind: 'directory', directory })
+
 /** Every package a source holds: the directory itself when it is one, else each child directory. */
 const readSource = Effect.fn('plugin index read source')(function* (source: PluginIndexSource) {
   const fs = yield* FileSystem.FileSystem

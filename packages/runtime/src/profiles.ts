@@ -65,6 +65,7 @@ import * as Digest from 'effect/crypto/Digest'
 import { HttpClient } from 'effect/http'
 import { isBuiltinAsked } from './builtin-enabled.ts'
 import { type BuiltinPlugin, distributionBuiltins, enabledBuiltinIds, resolveBuiltins, type RuntimeServices } from './builtins.ts'
+import { selectedBuiltinEdits } from './builtin-overrides.ts'
 import { LeftoverBuiltins } from './builtin-leftovers.ts'
 import { distributedBuiltinIds, distributionPeerClient } from './distribution-entries.ts'
 import { makePeerClient } from './peer-client.ts'
@@ -400,7 +401,13 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
       }
       // One entry per id: a host that lists the distribution's entries and then its own for an id replaces that entry.
       const distribution = yield* BootTrace.phase('distribution entries', distributionBuiltins({ home: paths.home }))
-      const catalog = lastEntryPerId(options.builtins === undefined ? distribution : options.builtins(distribution))
+      // Built-in ids an installation runs from an edited copy of their source, read from its record before the catalog is
+      // composed: the entry of each one imports the copy, with its own manifest and rights (`builtin-overrides.ts`).
+      const composed = yield* BootTrace.phase(
+        'builtin edits',
+        selectedBuiltinEdits({ home: paths.home, builtins: lastEntryPerId(options.builtins === undefined ? distribution : options.builtins(distribution)) }),
+      )
+      const catalog = composed.builtins
       // Whether the people built-ins load (`sharing.ts`): decided before resolution, from the files, the answer kept in
       // `sharing-recognised.json` and, when neither says, one read-only look at the database whose answer the boot keeps.
       // Opened apart from the runtime's connection, which opens later.
@@ -585,7 +592,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
       // The plugin manager's view of this composition root; `apply` is bound once the kernel (and host) exist.
       const platform = yield* Effect.context<FileSystem.FileSystem | Path.Path>()
       const ownIds = () => [ownPlugin.id, ...extraPlugins.map(plugin => plugin.id)]
-      const activeRef = yield* Ref.make<Omit<ActivePlugins, 'reverted' | 'importsFallback'>>({
+      const activeRef = yield* Ref.make<Omit<ActivePlugins, 'reverted' | 'importsFallback' | 'edits' | 'editsUnreadable'>>({
         builtin: builtins.ids,
         members: builtins.members,
         definitions: builtins.definitions,
@@ -652,6 +659,20 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
             ...active,
             reverted: Option.isSome(probation) ? yield* probation.value.reverted : {},
             importsFallback: Option.isSome(hosting) ? yield* hosting.value.importsFallback : null,
+            // An edited copy the boot selected but could not load is why the built-in runs: read off the catalog, so a later
+            // apply's answer counts too. A copy the record names but nothing selects, and a record nothing could read, are
+            // named here as well: `plugins.list` shows the first per plugin, and no copy runs in either case.
+            edits: {
+              ...Object.fromEntries(Object.entries(composed.skipped).map(([id, problem]) => [id, `${problem.reason}. ${problem.hint}`])),
+              ...Object.fromEntries(
+                catalog.flatMap(entry => {
+                  const problem = entry.edit?.skipped() ?? null
+
+                  return problem === null ? [] : [[entry.id, `${problem.reason}. ${problem.hint}`] as const]
+                }),
+              ),
+            },
+            editsUnreadable: composed.unreadable === null ? null : `${composed.unreadable.reason}. ${composed.unreadable.hint}`,
           }
         }),
         settingsOf: id => Effect.map(Ref.get(installedSettings), settings => settings[id]?.config),

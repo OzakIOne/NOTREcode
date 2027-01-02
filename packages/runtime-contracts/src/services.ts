@@ -179,6 +179,13 @@ export interface ActivePlugins {
   readonly reverted: Readonly<Record<string, string>>
   /** Installed plugin id → why nothing of it loads and the commands that answer it (`plugin-source.ts`). */
   readonly quarantined: Readonly<Record<string, QuarantinedInstall>>
+  /**
+   * Built-in id → why the edited copy of its source does not run, so the built-in does, and what to do
+   * (`builtin-overrides.ts`): the built-in serves, and `plugins.list` says why the change is not the one serving.
+   */
+  readonly edits: Readonly<Record<string, string>>
+  /** Why the record of edited built-ins could not be read, so no copy runs; `null` when it could, or when there is none. */
+  readonly editsUnreadable: string | null
 }
 
 /**

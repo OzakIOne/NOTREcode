@@ -166,6 +166,41 @@ export interface BuiltinPlugin {
    * store): loaded through the entry's own package, so the runtime names no plugin dependency.
    */
   readonly provides?: () => Promise<Layer.Layer<never, unknown, never>>
+  /**
+   * The edited copy of this built-in's source that runs instead of its package (`builtin-overrides.ts`): selected from the
+   * installation's record before the catalog is composed. Everything else on this entry stays the built-in's own — its
+   * config Schema, its manifest and the rights that manifest declares — so a stored config still validates and a change
+   * to a built-in grants no right the built-in does not have.
+   */
+  readonly edit?: BuiltinEdit
+}
+
+/**
+ * The edited copy of one built-in's source an installation selects: the draft folder an agent changes, the base the
+ * record names, and the module of that copy which loads its plugins. One copy per built-in: the record's first entry for
+ * an id is the one that runs.
+ */
+export interface BuiltinEdit {
+  /** The draft's own `files/` folder: the copy of the package folder that runs, which an agent edits. */
+  readonly directory: string
+  /** What the copy started from, as the record names it: the integrity of the files it was made from. */
+  readonly base: string
+  /**
+   * The entry declaration the copy's module exports for this id, loaded in place of the built-in's own package. The
+   * config it receives is the one this entry's own Schema decoded.
+   */
+  readonly load: (config: object) => Promise<ReadonlyArray<Plugin<RuntimeServices>>>
+  /**
+   * Why the copy did not run the last time the entry resolved, with the one next step, `null` while it loads: the boot
+   * keeps the built-in running and `plugins.list` says why the change is not the one serving.
+   */
+  readonly skipped: () => BuiltinEditProblem | null
+}
+
+/** Why an edited copy of a built-in did not run, and the one next step (`plugins.list` reads it). */
+export interface BuiltinEditProblem {
+  readonly reason: string
+  readonly hint: string
 }
 
 /** Whether changing a config field from `before` to `after` asks a person less, or confines a command less. */
